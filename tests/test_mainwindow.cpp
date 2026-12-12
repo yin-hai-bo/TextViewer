@@ -42,6 +42,15 @@ Config testConfig(const QString & application)
                   directory.filePath("local/state.json"));
 }
 
+QStringList recentPaths(const Config & config)
+{
+    QStringList paths;
+    for (const auto & document : config.recentDocuments()) {
+        paths.append(document.path);
+    }
+    return paths;
+}
+
 QString createTestFile(const char * suffix, const QString & content)
 {
     QString const path = QDir(QDir::currentPath())
@@ -171,6 +180,9 @@ private slots:
     void closingFiles_updatesRecentMenuAndDeduplicates();
     void recentMenuAction_promotesEntryOnlyAfterClose();
     void recentFiles_canRemoveAndClearHistory();
+    void failedRecentOpen_preservesHistoryAndDocument();
+    void readingPosition_restoresAcrossWordWrap_data();
+    void readingPosition_restoresAcrossWordWrap();
     void exiting_persistsGeometryAndCurrentDocument_data();
     void exiting_persistsGeometryAndCurrentDocument();
     void shortcut_stopsAutoScrollBeforeTriggeringAction();
@@ -495,7 +507,7 @@ void MainWindowTest::encodingMenu_reloadsText()
     const QString expectedEncoding = encoding.isEmpty() ? QString("UTF-16BE")
                                                          : QString::fromLatin1(encoding);
     QCOMPARE(encodingStatus->text(), expectedEncoding);
-    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(recentPaths(testConfig(application)).isEmpty());
 
     QVERIFY(window.openFileForTesting(path));
     QVERIFY(automatic->isChecked());
@@ -506,7 +518,7 @@ void MainWindowTest::encodingMenu_reloadsText()
     close->trigger();
     QVERIFY(!menu->menuAction()->isEnabled());
     QCOMPARE(encodingStatus->text(), QStringLiteral("\u2014"));
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{path});
+    QCOMPARE(recentPaths(testConfig(application)), QStringList{path});
 }
 
 void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
@@ -545,7 +557,7 @@ void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
     auto * viewer = window.findChild<Viewer *>("textBrowser");
     QVERIFY(viewer != nullptr);
     QCOMPARE(viewer->toPlainText(), QStringLiteral("\u4e2d\u6587"));
-    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(recentPaths(testConfig(application)).isEmpty());
 }
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()
@@ -588,7 +600,7 @@ void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()
     QCOMPARE(statusBarDocumentText(window), QString("Text size: 12"));
 
     Config reloaded = testConfig(application);
-    QVERIFY(reloaded.recentFiles().isEmpty());
+    QVERIFY(recentPaths(reloaded).isEmpty());
 }
 
 void MainWindowTest::openFile_rejectsEmptyFile()
@@ -612,7 +624,7 @@ void MainWindowTest::openFile_rejectsEmptyFile()
     QCOMPARE(statusBarDocumentText(window), QString("(No document)"));
 
     Config reloaded = testConfig(application);
-    QVERIFY(reloaded.recentFiles().isEmpty());
+    QVERIFY(recentPaths(reloaded).isEmpty());
 }
 
 void MainWindowTest::openFile_rejectsMissingFile()
@@ -634,7 +646,7 @@ void MainWindowTest::openFile_rejectsMissingFile()
     QCOMPARE(statusBarDocumentText(window), QString("(No document)"));
 
     Config reloaded = testConfig(application);
-    QVERIFY(reloaded.recentFiles().isEmpty());
+    QVERIFY(recentPaths(reloaded).isEmpty());
 }
 
 void MainWindowTest::openFile_usesInjectedValidator()
@@ -658,7 +670,7 @@ void MainWindowTest::openFile_usesInjectedValidator()
     QCOMPARE(statusBarDocumentText(window), QString("(No document)"));
 
     Config reloaded = testConfig(application);
-    QVERIFY(reloaded.recentFiles().isEmpty());
+    QVERIFY(recentPaths(reloaded).isEmpty());
 }
 
 void MainWindowTest::closingFiles_updatesRecentMenuAndDeduplicates()
@@ -673,12 +685,12 @@ void MainWindowTest::closingFiles_updatesRecentMenuAndDeduplicates()
     window.init();
 
     QVERIFY(window.openFileForTesting(firstPath));
-    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(recentPaths(testConfig(application)).isEmpty());
     QVERIFY(window.openFileForTesting(secondPath));
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{firstPath});
+    QCOMPARE(recentPaths(testConfig(application)), QStringList{firstPath});
     QVERIFY(window.openFileForTesting(firstPath));
     const QStringList beforeClose{secondPath, firstPath};
-    QCOMPARE(testConfig(application).recentFiles(), beforeClose);
+    QCOMPARE(recentPaths(testConfig(application)), beforeClose);
 
     auto * menu = window.findChild<QMenu *>("menu_File");
     auto * close = window.findChild<QAction *>("actionClose");
@@ -692,7 +704,7 @@ void MainWindowTest::closingFiles_updatesRecentMenuAndDeduplicates()
 
     Config reloaded = testConfig(application);
     QStringList const expectedRecentFiles{firstPath, secondPath};
-    QCOMPARE(reloaded.recentFiles(), expectedRecentFiles);
+    QCOMPARE(recentPaths(reloaded), expectedRecentFiles);
 }
 
 void MainWindowTest::recentMenuAction_promotesEntryOnlyAfterClose()
@@ -725,7 +737,7 @@ void MainWindowTest::recentMenuAction_promotesEntryOnlyAfterClose()
         window.windowTitle(),
         QString("Text Viewer - [%1]").arg(QFileInfo(firstPath).fileName()));
     const QStringList beforeClose{secondPath, firstPath};
-    QCOMPARE(testConfig(application).recentFiles(), beforeClose);
+    QCOMPARE(recentPaths(testConfig(application)), beforeClose);
 
     close->trigger();
     actions = recentFileActions(*menu);
@@ -735,7 +747,7 @@ void MainWindowTest::recentMenuAction_promotesEntryOnlyAfterClose()
 
     Config reloaded = testConfig(application);
     QStringList const expectedRecentFiles{firstPath, secondPath};
-    QCOMPARE(reloaded.recentFiles(), expectedRecentFiles);
+    QCOMPARE(recentPaths(reloaded), expectedRecentFiles);
 }
 
 void MainWindowTest::recentFiles_canRemoveAndClearHistory()
@@ -774,17 +786,17 @@ void MainWindowTest::recentFiles_canRemoveAndClearHistory()
     });
     remove->trigger();
     QCOMPARE(recentFileActions(*menu).size(), 1);
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{firstPath});
+    QCOMPARE(recentPaths(testConfig(application)), QStringList{firstPath});
     QCOMPARE(viewer->toPlainText(), QString("current document"));
 
     close->trigger();
     const QStringList restored{currentPath, firstPath};
-    QCOMPARE(testConfig(application).recentFiles(), restored);
+    QCOMPARE(recentPaths(testConfig(application)), restored);
     QVERIFY(window.openFileForTesting(currentPath));
 
     clear->trigger();
     QVERIFY(recentFileActions(*menu).isEmpty());
-    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(recentPaths(testConfig(application)).isEmpty());
     QVERIFY(!remove->isEnabled());
     QVERIFY(!clear->isEnabled());
     QCOMPARE(viewer->toPlainText(), QString("current document"));
@@ -793,7 +805,121 @@ void MainWindowTest::recentFiles_canRemoveAndClearHistory()
 
     close->trigger();
     QCOMPARE(recentFileActions(*menu).size(), 1);
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{currentPath});
+    QCOMPARE(recentPaths(testConfig(application)), QStringList{currentPath});
+    QVERIFY(testConfig(application).recentDocuments().first().anchor.position >= 0);
+}
+
+void MainWindowTest::failedRecentOpen_preservesHistoryAndDocument()
+{
+    const QString current = createTestFile("current", "current document");
+    const QString missing = createTestFilePath("missing_recent");
+    const QString application = uniqueName("failed_recent");
+    auto config = testConfig(application);
+    config.setRecentDocuments({{missing, {25, "UTF-8", "before", "after"}}});
+    MainWindow window(config);
+    window.init();
+    QVERIFY(window.openFileForTesting(current));
+    auto * menu = window.findChild<QMenu *>("menu_File");
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(menu && viewer);
+    const auto actions = recentFileActions(*menu);
+    QCOMPARE(actions.size(), 1);
+    QTimer::singleShot(0, [] {
+        auto * message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message != nullptr);
+        message->accept();
+    });
+    actions.first()->trigger();
+    QCOMPARE(viewer->toPlainText(), QString("current document"));
+    const auto documents = config.recentDocuments();
+    QCOMPARE(documents.size(), 1);
+    QCOMPARE(documents.first().path, missing);
+    QCOMPARE(documents.first().anchor.position, 25);
+}
+
+void MainWindowTest::readingPosition_restoresAcrossWordWrap_data()
+{
+    QTest::addColumn<bool>("initialWrap");
+    QTest::newRow("wrap to no wrap") << true;
+    QTest::newRow("no wrap to wrap") << false;
+}
+
+void MainWindowTest::readingPosition_restoresAcrossWordWrap()
+{
+    QFETCH(bool, initialWrap);
+    const QString before = QString("short line\n").repeated(40);
+    const QString content = before + QString("abcdefghij").repeated(500)
+                            + '\n' + QString("last line\n").repeated(100);
+    const QString path = createTestFile("reading_position", content);
+    QVERIFY(!path.isEmpty());
+    const QString application = uniqueName("reading_position");
+    auto config = testConfig(application);
+    config.setWordWrap(initialWrap);
+
+    {
+        MainWindow window(config);
+        window.init();
+        window.resize(650, 400);
+        window.show();
+        QVERIFY(window.openFileForTesting(path));
+        auto * viewer = window.findChild<Viewer *>("textBrowser");
+        QVERIFY(viewer != nullptr);
+        QTextCursor target(viewer->document());
+        target.setPosition(before.size() + 2100);
+        viewer->setTextCursor(target);
+        viewer->ensureCursorVisible();
+        auto * vertical = viewer->verticalScrollBar();
+        vertical->setValue(vertical->value() + viewer->cursorRect(target).top());
+        if (!initialWrap) {
+            auto * horizontal = viewer->horizontalScrollBar();
+            horizontal->setValue(horizontal->value() + viewer->cursorRect(target).left());
+        }
+        const int expectedPosition = viewer->readingAnchor().position;
+        QVERIFY2(expectedPosition > before.size() + 1000,
+                 qPrintable(QString("position = %1, target = %2, target rect = (%3, %4)")
+                                .arg(expectedPosition)
+                                .arg(target.position())
+                                .arg(viewer->cursorRect(target).left())
+                                .arg(viewer->cursorRect(target).top())));
+        QVERIFY(window.close());
+        const auto records = config.recentDocuments();
+        QCOMPARE(records.size(), 1);
+        QCOMPARE(records.first().anchor.position, expectedPosition);
+        QCOMPARE(records.first().anchor.encoding, QString("UTF-8"));
+    }
+
+    config.setWordWrap(!initialWrap);
+    MainWindow reopened(config);
+    reopened.init();
+    reopened.resize(720, 430);
+    reopened.show();
+    auto * fileMenu = reopened.findChild<QMenu *>("menu_File");
+    auto * viewer = reopened.findChild<Viewer *>("textBrowser");
+    QVERIFY(fileMenu && viewer);
+    const auto actions = recentFileActions(*fileMenu);
+    QCOMPARE(actions.size(), 1);
+    actions.first()->trigger();
+
+    QTextCursor anchor(viewer->document());
+    const int savedPosition = config.recentDocuments().first().anchor.position;
+    anchor.setPosition(savedPosition);
+    const QRect rect = viewer->cursorRect(anchor);
+    QVERIFY2(qAbs(rect.top()) <= 2, qPrintable(QString("top = %1").arg(rect.top())));
+    QVERIFY(rect.left() >= 0);
+    QVERIFY(rect.right() < viewer->viewport()->width());
+    QVERIFY(!viewer->textCursor().hasSelection());
+    if (initialWrap) {
+        QVERIFY(viewer->horizontalScrollBar()->value() > 0);
+    }
+
+    const int livePosition = viewer->readingAnchor().position;
+    auto * utf8 = reopened.findChild<QAction *>("actionEncodingUtf8");
+    QVERIFY(utf8 != nullptr);
+    utf8->trigger();
+    anchor = QTextCursor(viewer->document());
+    anchor.setPosition(livePosition);
+    QVERIFY(qAbs(viewer->cursorRect(anchor).top()) <= 2);
+    QCOMPARE(config.recentDocuments().first().anchor.position, savedPosition);
 }
 
 void MainWindowTest::exiting_persistsGeometryAndCurrentDocument_data()
@@ -816,7 +942,7 @@ void MainWindowTest::exiting_persistsGeometryAndCurrentDocument()
     const QString path = createTestFile("window_close", "current document");
     QVERIFY(!path.isEmpty());
     QVERIFY(window.openFileForTesting(path));
-    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(recentPaths(testConfig(application)).isEmpty());
 
     window.resize(640, 480);
     QByteArray const expected = window.saveGeometry();
@@ -832,7 +958,8 @@ void MainWindowTest::exiting_persistsGeometryAndCurrentDocument()
 
     Config reloaded = testConfig(application);
     QCOMPARE(reloaded.windowGeometry(), expected);
-    QCOMPARE(reloaded.recentFiles(), QStringList{path});
+    QCOMPARE(recentPaths(reloaded), QStringList{path});
+    QVERIFY(reloaded.recentDocuments().first().anchor.position >= 0);
 }
 
 QTEST_MAIN(MainWindowTest)

@@ -1,10 +1,12 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include "recentdocument.h"
+
 #include <QByteArray>
 #include <QFont>
+#include <QList>
 #include <QString>
-#include <QStringList>
 
 class Config
 {
@@ -20,8 +22,8 @@ public:
     void setWindowGeometry(const QByteArray & geometry);
     QByteArray windowGeometry() const;
 
-    void setRecentFiles(const QStringList & filenames);
-    QStringList recentFiles() const;
+    void setRecentDocuments(const QList<RecentDocument> & documents);
+    QList<RecentDocument> recentDocuments() const;
 
     int lineHeight() const;
     void setLineHeight(int value);

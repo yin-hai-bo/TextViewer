@@ -5,6 +5,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -28,6 +30,7 @@ private slots:
     void missingFiles_useDefaults();
     void preferences_roundTripWithoutWritingLocalState();
     void localState_roundTripsWithoutWritingPreferences();
+    void readingAnchor_survivesProcessRestart();
     void damagedFiles_arePreserved();
     void windowsPaths_useApplicationDirectory();
 };
@@ -46,7 +49,7 @@ void ConfigTest::missingFiles_useDefaults()
     QCOMPARE(config.lineHeight(), 100);
     QVERIFY(config.wordWrap());
     QVERIFY(config.windowGeometry().isEmpty());
-    QVERIFY(config.recentFiles().isEmpty());
+    QVERIFY(config.recentDocuments().isEmpty());
     QVERIFY(!QFileInfo::exists(preferences));
     QVERIFY(!QFileInfo::exists(state));
 }
@@ -102,11 +105,25 @@ void ConfigTest::localState_roundTripsWithoutWritingPreferences()
     }
 
     config.setWindowGeometry(geometry);
-    config.setRecentFiles(paths);
+    QList<RecentDocument> documents;
+    for (const auto & path : paths) {
+        documents.append({path});
+    }
+    documents[1].anchor = {42, "UTF-8", "before", "after"};
+    config.setRecentDocuments(documents);
 
     const Config reloaded(preferences, state);
     QCOMPARE(reloaded.windowGeometry(), geometry);
-    QCOMPARE(reloaded.recentFiles(), paths);
+    const auto restored = reloaded.recentDocuments();
+    QCOMPARE(restored.size(), paths.size());
+    for (int i = 0; i < paths.size(); ++i) {
+        QCOMPARE(restored.at(i).path, paths.at(i));
+    }
+    QCOMPARE(restored.at(0).anchor.position, -1);
+    QCOMPARE(restored.at(1).anchor.position, 42);
+    QCOMPARE(restored.at(1).anchor.encoding, QString("UTF-8"));
+    QCOMPARE(restored.at(1).anchor.before, QString("before"));
+    QCOMPARE(restored.at(1).anchor.after, QString("after"));
     const auto object = readJson(state);
     QCOMPARE(object.value("windowGeometry").toString(), QString::fromLatin1(geometry.toBase64()));
     const auto records = object.value("recentDocuments").toArray();
@@ -115,13 +132,49 @@ void ConfigTest::localState_roundTripsWithoutWritingPreferences()
     QVERIFY(!object.contains("font"));
     QVERIFY(!QFileInfo::exists(preferences));
 
-    config.setRecentFiles({});
+    config.setRecentDocuments({});
     const Config afterClear(preferences, state);
-    QVERIFY(afterClear.recentFiles().isEmpty());
+    QVERIFY(afterClear.recentDocuments().isEmpty());
     QCOMPARE(afterClear.windowGeometry(), geometry);
     const auto cleared = readJson(state).value("recentDocuments");
     QVERIFY(cleared.isArray());
     QVERIFY(cleared.toArray().isEmpty());
+}
+
+void ConfigTest::readingAnchor_survivesProcessRestart()
+{
+    const QByteArray childState = qgetenv("TEXTVIEWER_TEST_ANCHOR_STATE");
+    if (!childState.isEmpty()) {
+        const Config config(QString(), QString::fromUtf8(childState));
+        const auto documents = config.recentDocuments();
+        QCOMPARE(documents.size(), 1);
+        QCOMPARE(documents.first().path, QString("C:/book.txt"));
+        QCOMPARE(documents.first().anchor.position, 123);
+        QCOMPARE(documents.first().anchor.encoding, QString("UTF-8"));
+        QCOMPARE(documents.first().anchor.before, QString("before"));
+        QCOMPARE(documents.first().anchor.after, QString("after"));
+        return;
+    }
+
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString state = root.filePath("state.json");
+    Config config(root.filePath("preferences.json"), state);
+    config.setRecentDocuments({{"C:/book.txt", {123, "UTF-8", "before", "after"}}});
+
+    const QString logPath = root.filePath("child.log");
+    QProcess child;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("TEXTVIEWER_TEST_ANCHOR_STATE", state);
+    child.setProcessEnvironment(environment);
+    child.start(QCoreApplication::applicationFilePath(),
+                {"-o", logPath + ",txt", "readingAnchor_survivesProcessRestart"});
+    QVERIFY2(child.waitForFinished(10000), qPrintable(child.errorString()));
+    QFile log(logPath);
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    const auto output = log.readAll();
+    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+    QVERIFY2(child.exitCode() == 0, output.constData());
 }
 
 void ConfigTest::damagedFiles_arePreserved()
@@ -139,8 +192,8 @@ void ConfigTest::damagedFiles_arePreserved()
     Config config(preferences, state);
     QCOMPARE(config.theme(), Config::Theme::System);
     config.setTheme(Config::Theme::Dark);
-    config.setRecentFiles({"C:/example.txt"});
-    QCOMPARE(config.recentFiles(), QStringList{"C:/example.txt"});
+    config.setRecentDocuments({{"C:/example.txt"}});
+    QCOMPARE(config.recentDocuments().first().path, QString("C:/example.txt"));
     QVERIFY(invalid.open(QIODevice::ReadOnly));
     QCOMPARE(invalid.readAll(), malformed);
 }

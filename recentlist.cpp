@@ -28,45 +28,47 @@ RecentList::~RecentList()
     removeMenuAction(menu_, separator_);
 }
 
-void RecentList::init(const QStringList & filenames)
+void RecentList::init(const QList<RecentDocument> & documents)
 {
-    Q_ASSERT(filenames_.isEmpty());
+    Q_ASSERT(documents_.isEmpty());
     Q_ASSERT(actions_.isEmpty());
 
-    filenames_ = filenames.mid(0, maxFiles_);
-    while (actions_.size() < filenames_.size()) {
+    documents_ = documents.mid(0, maxFiles_);
+    while (actions_.size() < documents_.size()) {
         appendAction();
     }
 
     resetActions();
 }
 
-void RecentList::insertToFront(const QString & filename)
+void RecentList::insertToFront(RecentDocument document)
 {
-    const auto index = filenames_.indexOf(filename);
-    if (index >= 0) {
-        filenames_.move(index, 0);
-    } else {
-        filenames_.prepend(filename);
-        if (filenames_.size() > maxFiles_) {
-            filenames_.removeLast();
-        } else {
-            appendAction();
+    for (int index = 0; index < documents_.size(); ++index) {
+        if (documents_.at(index).path == document.path) {
+            documents_.removeAt(index);
+            break;
         }
+    }
+    documents_.prepend(document);
+    if (documents_.size() > maxFiles_) {
+        documents_.removeLast();
+    }
+    if (actions_.size() < documents_.size()) {
+        appendAction();
     }
     resetActions();
 }
 
 void RecentList::erase(int index)
 {
-    filenames_.removeAt(index);
+    documents_.removeAt(index);
     auto * action = actions_.takeLast();
     QObject::disconnect(
         action, &QAction::triggered, &signalMapper_, qOverload<>(&QSignalMapper::map));
     signalMapper_.removeMappings(action);
     menu_.removeAction(action);
     action->deleteLater();
-    if (filenames_.isEmpty()) {
+    if (documents_.isEmpty()) {
         removeMenuAction(menu_, separator_);
         separator_ = nullptr;
     }
@@ -82,8 +84,27 @@ void RecentList::clear()
 
 void RecentList::onActionTriggered(int index) const
 {
-    const QString filename = filenames_.at(index);
+    const QString filename = documents_.at(index).path;
     recentFileSignalReceiver_.onActionRecentFile(index, filename);
+}
+
+QStringList RecentList::paths() const
+{
+    QStringList paths;
+    for (const auto & document : documents_) {
+        paths.append(document.path);
+    }
+    return paths;
+}
+
+ReadingAnchor RecentList::anchorForPath(const QString & path) const
+{
+    for (const auto & document : documents_) {
+        if (document.path == path) {
+            return document.anchor;
+        }
+    }
+    return {};
 }
 
 void RecentList::appendAction()
@@ -99,11 +120,11 @@ void RecentList::appendAction()
 
 void RecentList::resetActions()
 {
-    Q_ASSERT(actions_.size() == filenames_.size());
+    Q_ASSERT(actions_.size() == documents_.size());
 
     int index = 0;
     for (auto * action : actions_) {
-        action->setText(makeActionName(filenames_[index], index));
+        action->setText(makeActionName(documents_.at(index).path, index));
         signalMapper_.setMapping(action, index);
         ++index;
     }

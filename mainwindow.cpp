@@ -315,9 +315,12 @@ static bool readWithEncoding(QFile & file, const QByteArray & encoding, QString 
 bool MainWindow::openFile(const QString & filename, FileValidator validator,
                           const QByteArray & encoding)
 {
+    const QFileInfo info(filename);
+    const QString canonicalPath = info.canonicalFilePath();
+    const QString path = canonicalPath.isEmpty() ? info.absoluteFilePath() : canonicalPath;
     QString errorMsg;
     do {
-        QFile file(filename);
+        QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             errorMsg = tr("Open file failed.");
             break;
@@ -333,6 +336,10 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
         if (encoding.isEmpty()) {
             QTextStream in(&file);
             text = in.readAll();
+            if (file.error() != QFileDevice::NoError) {
+                errorMsg = tr("Open file failed.");
+                break;
+            }
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
             effectiveEncoding = QString::fromLatin1(QStringConverter::nameForEncoding(in.encoding()));
 #else
@@ -344,26 +351,36 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
             errorMsg = tr("Could not read the file using %1.").arg(QString::fromLatin1(encoding));
             break;
         }
-        if (isFileOpened() && fileName_ != filename) {
-            addFileToRecents(fileName_);
+        Viewer * const viewer = ui->textBrowser;
+        const ReadingAnchor savedAnchor = recentList_->anchorForPath(path);
+        ReadingAnchor liveAnchor;
+        if (isFileOpened()) {
+            if (fileName_ == path) {
+                liveAnchor = viewer->readingAnchor();
+            } else {
+                recordCurrentDocument();
+            }
         }
-        ui->textBrowser->setPlainText(text);
+        viewer->setPlainText(text);
 
         this->setWindowTitle(
             QString("%1 - [%2]").arg(s_windowTitle).arg(QFileInfo(filename).fileName()));
         ui->actionClose->setEnabled(true);
         ui->menu_Encoding->setEnabled(true);
 
-        this->fileName_ = filename;
+        this->fileName_ = path;
         fileEncoding_ = encoding;
         effectiveEncoding_ = effectiveEncoding;
         updateEncodingMenu();
         this->fileSize_ = ui->textBrowser->document()->characterCount();
         refreshStatusBar();
 
-        setTextBrowserLineHeight(ui->textBrowser, config_.lineHeight());
+        setTextBrowserLineHeight(viewer, config_.lineHeight());
 
-        ui->textBrowser->documentOpened();
+        viewer->documentOpened();
+        if (liveAnchor.position < 0 || !viewer->restoreReadingAnchor(liveAnchor)) {
+            viewer->restoreReadingAnchor(savedAnchor);
+        }
 
         return true;
     } while (false);
@@ -412,7 +429,7 @@ void MainWindow::refreshStatusBar()
 void MainWindow::on_actionClose_triggered()
 {
     if (isFileOpened()) {
-        addFileToRecents(fileName_);
+        recordCurrentDocument();
     }
     ui->textBrowser->documentClosed();
 
@@ -474,7 +491,7 @@ void MainWindow::initTextBrowser()
 
 void MainWindow::initRecentFilesMenu()
 {
-    this->recentList_->init(config_.recentFiles());
+    recentList_->init(config_.recentDocuments());
     updateRecentFileActions();
 }
 
@@ -600,21 +617,23 @@ void MainWindow::initThemeMenu()
 #endif
 }
 
-void MainWindow::addFileToRecents(const QString & filename)
+void MainWindow::recordCurrentDocument()
 {
-    recentList_->insertToFront(filename);
+    auto anchor = ui->textBrowser->readingAnchor();
+    anchor.encoding = effectiveEncoding_;
+    recentList_->insertToFront({fileName_, anchor});
     saveRecentFiles();
 }
 
 void MainWindow::saveRecentFiles()
 {
-    config_.setRecentFiles(QStringList(recentList_->cbegin(), recentList_->cend()));
+    config_.setRecentDocuments(recentList_->documents());
     updateRecentFileActions();
 }
 
 void MainWindow::on_actionRemoveRecentFile_triggered()
 {
-    const QStringList filenames(recentList_->cbegin(), recentList_->cend());
+    const QStringList filenames = recentList_->paths();
     bool accepted = false;
     const QString selected = QInputDialog::getItem(
         this, tr("Remove Recent File"), tr("Recent file:"), filenames, 0, false, &accepted);
@@ -708,12 +727,9 @@ void MainWindow::onAutoScrollingChanged(bool onOff, Viewer::Direction dir)
     this->refreshStatusBarAutoScrollState();
 }
 
-void MainWindow::onActionRecentFile(int index, const QString & filename)
+void MainWindow::onActionRecentFile(int, const QString & filename)
 {
-    if (!this->openFile(filename)) {
-        this->recentList_->erase(index);
-        saveRecentFiles();
-    }
+    openFile(filename);
 }
 
 void MainWindow::changeEvent(QEvent * event)

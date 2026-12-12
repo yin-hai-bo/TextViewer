@@ -1,6 +1,8 @@
 #ifndef RECENTLIST_H
 #define RECENTLIST_H
 
+#include "recentdocument.h"
+
 #include <QAction>
 #include <QList>
 #include <QMenu>
@@ -15,21 +17,20 @@ public:
         virtual void onActionRecentFile(int index, const QString & filename) = 0;
     };
 
-    using filename_it = QStringList::const_iterator;
-
     RecentList(int maxFiles, IRecentFileSignalReceiver & receiver, QMenu & menu);
     RecentList(const RecentList &) = delete;
     RecentList & operator=(const RecentList &) = delete;
     ~RecentList();
 
-    void init(const QStringList & filenames);
-    void insertToFront(const QString & filename);
+    void init(const QList<RecentDocument> & documents);
+    void insertToFront(RecentDocument document);
     void erase(int index);
     void clear();
 
-    bool isEmpty() const { return filenames_.isEmpty(); }
-    filename_it cbegin() const { return filenames_.cbegin(); }
-    filename_it cend() const { return filenames_.cend(); }
+    bool isEmpty() const { return documents_.isEmpty(); }
+    const QList<RecentDocument> & documents() const { return documents_; }
+    QStringList paths() const;
+    ReadingAnchor anchorForPath(const QString & path) const;
 
 private slots:
     void onActionTriggered(int index) const;
@@ -44,7 +45,7 @@ private:
     QAction * separator_ = nullptr;
 
     QSignalMapper signalMapper_;
-    QStringList filenames_;
+    QList<RecentDocument> documents_;
     QList<QAction *> actions_;
 };
 

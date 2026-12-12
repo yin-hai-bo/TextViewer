@@ -107,7 +107,7 @@ private:
     void changeLanguage(const QStringList & localeList);
     void resetLanguage();
 
-    void addFileToRecents(const QString & filename);
+    void recordCurrentDocument();
     void saveRecentFiles();
     bool openFile(const QString & filename);
     bool openFile(const QString & filename, FileValidator validator,

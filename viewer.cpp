@@ -1,5 +1,6 @@
 #include "viewer.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QScrollBar>
@@ -13,6 +14,77 @@ Viewer::Viewer(QWidget * parent)
     , imgUp_(":/images/up.png")
     , imgDown_(":/images/down.png")
 {}
+
+static QString textRange(QTextDocument * document, int start, int end)
+{
+    QTextCursor cursor(document);
+    cursor.setPosition(start);
+    cursor.setPosition(end, QTextCursor::KeepAnchor);
+    return cursor.selectedText();
+}
+
+ReadingAnchor Viewer::readingAnchor() const
+{
+    constexpr int CONTEXT_LENGTH = 32;
+    auto * doc = document();
+    const int position = cursorForPosition(QPoint(1, 1)).position();
+    const int last = doc->characterCount() - 1;
+    int start = qMax(0, position - CONTEXT_LENGTH);
+    int end = position + qMin(CONTEXT_LENGTH, last - position);
+    if (start > 0 && doc->characterAt(start).isLowSurrogate()) {
+        --start;
+    }
+    if (end < last && doc->characterAt(end).isLowSurrogate()) {
+        ++end;
+    }
+    return {position, QString(), textRange(doc, start, position), textRange(doc, position, end)};
+}
+
+static int resolveReadingPosition(QTextDocument * document, const ReadingAnchor & anchor)
+{
+    const auto context = anchor.before + anchor.after;
+    const int last = document->characterCount() - 1;
+    const int position = anchor.position;
+    if (position < 0 || context.isEmpty()) {
+        return -1;
+    }
+    if (position <= last && anchor.before.size() <= position
+        && anchor.after.size() <= last - position
+        && textRange(document, position - anchor.before.size(), position + anchor.after.size())
+               == context) {
+        return position;
+    }
+
+    const QString text = document->toRawText();
+    const auto match = text.indexOf(context);
+    if (match >= 0 && text.indexOf(context, match + 1) < 0) {
+        return static_cast<int>(match + anchor.before.size());
+    }
+    return -1;
+}
+
+bool Viewer::restoreReadingAnchor(const ReadingAnchor & anchor)
+{
+    auto * doc = document();
+    const int position = resolveReadingPosition(doc, anchor);
+    auto * vertical = verticalScrollBar();
+    auto * horizontal = horizontalScrollBar();
+    if (position < 0) {
+        vertical->setValue(vertical->minimum());
+        horizontal->setValue(horizontal->minimum());
+        return false;
+    }
+
+    doc->documentLayout()->documentSize();
+    QTextCursor cursor(doc);
+    cursor.setPosition(position);
+    const QRect rect = cursorRect(cursor);
+    vertical->setValue(vertical->value() + rect.top());
+    if (lineWrapMode() == NoWrap && (rect.left() < 0 || rect.right() >= viewport()->width())) {
+        horizontal->setValue(horizontal->value() + rect.left());
+    }
+    return true;
+}
 
 void Viewer::mousePressEvent(QMouseEvent * event)
 {

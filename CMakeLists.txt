@@ -28,6 +28,7 @@ set(PROJECT_SOURCES
         aboutbox.cpp
         aboutbox.ui
         recentlist.h
+        recentdocument.h
         recentlist.cpp
         viewer.h viewer.cpp
         lineheightdialog.h lineheightdialog.cpp lineheightdialog.ui

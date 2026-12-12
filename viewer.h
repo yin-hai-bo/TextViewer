@@ -1,6 +1,7 @@
 #ifndef VIEWER_H
 #define VIEWER_H
 
+#include "recentdocument.h"
 #include "utils.h"
 
 #include <QTextBrowser>
@@ -23,6 +24,8 @@ public:
 
     bool isAutoScrollState() const { return timer_; }
     void stopAutoScroll();
+    ReadingAnchor readingAnchor() const;
+    bool restoreReadingAnchor(const ReadingAnchor & anchor);
 
 signals:
     void autoScrollStateChangeSignal(bool onOff, Direction direction);

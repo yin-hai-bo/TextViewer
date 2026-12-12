@@ -124,26 +124,43 @@ QByteArray Config::windowGeometry() const
     return QByteArray::fromBase64(readValue(statePath_, GEOMETRY).toString().toLatin1());
 }
 
-void Config::setRecentFiles(const QStringList & filenames)
+void Config::setRecentDocuments(const QList<RecentDocument> & documents)
 {
     QJsonArray records;
-    for (const auto & filename : filenames) {
-        records.append(QJsonObject{{"path", filename}});
+    for (const auto & document : documents) {
+        QJsonObject record{{"path", document.path}};
+        const auto & anchor = document.anchor;
+        if (anchor.position >= 0) {
+            record.insert("anchor", QJsonObject{
+                {"position", anchor.position},
+                {"encoding", anchor.encoding},
+                {"before", anchor.before},
+                {"after", anchor.after},
+            });
+        }
+        records.append(record);
     }
     writeValue(statePath_, RECENT_DOCUMENTS, records);
 }
 
-QStringList Config::recentFiles() const
+QList<RecentDocument> Config::recentDocuments() const
 {
     const auto records = readValue(statePath_, RECENT_DOCUMENTS).toArray();
-    QStringList filenames;
-    for (const auto & record : records) {
-        const auto filename = record.toObject().value("path").toString();
-        if (!filename.isEmpty()) {
-            filenames.append(filename);
+    QList<RecentDocument> documents;
+    for (const auto & entry : records) {
+        const auto record = entry.toObject();
+        const QString path = record.value("path").toString();
+        if (!path.isEmpty()) {
+            const auto anchor = record.value("anchor").toObject();
+            documents.append({path, {
+                anchor.value("position").toInt(-1),
+                anchor.value("encoding").toString(),
+                anchor.value("before").toString(),
+                anchor.value("after").toString(),
+            }});
         }
     }
-    return filenames;
+    return documents;
 }
 
 int Config::lineHeight() const

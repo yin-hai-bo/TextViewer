@@ -46,15 +46,11 @@ void RecentListTest::insertToFront_reordersExistingEntries()
     FakeRecentFileReceiver receiver;
     RecentList list(12, receiver, menu);
 
-    list.init(QStringList{"a.txt", "b.txt", "c.txt"});
-    list.insertToFront("b.txt");
+    list.init({{"a.txt"}, {"b.txt"}, {"c.txt"}});
+    list.insertToFront({"b.txt", {20, "UTF-8", "before", "after"}});
 
-    QStringList actual;
-    for (auto it = list.cbegin(); it != list.cend(); ++it) {
-        actual.push_back(*it);
-    }
-
-    QCOMPARE(actual, QStringList({"b.txt", "a.txt", "c.txt"}));
+    QCOMPARE(list.paths(), QStringList({"b.txt", "a.txt", "c.txt"}));
+    QCOMPARE(list.anchorForPath("b.txt").position, 20);
 }
 
 void RecentListTest::triggeringAction_reportsMappedEntry()
@@ -63,7 +59,7 @@ void RecentListTest::triggeringAction_reportsMappedEntry()
     FakeRecentFileReceiver receiver;
     RecentList list(12, receiver, menu);
 
-    list.init(QStringList{"alpha.txt", "beta.txt", "gamma.txt"});
+    list.init({{"alpha.txt"}, {"beta.txt"}, {"gamma.txt"}});
 
     QList<QAction *> actions = recentActions(menu);
     QCOMPARE(actions.size(), 3);
@@ -82,11 +78,12 @@ void RecentListTest::menuActions_followRecentListLifetime()
     QPointer<QAction> remainingAction;
     {
         RecentList list(2, receiver, menu);
-        list.init(QStringList{"first.txt", "second.txt", "third.txt"});
+        list.init({{"first.txt"}, {"second.txt", {30, "UTF-8", "before", "after"}}, {"third.txt"}});
         QCOMPARE(menu.actions().size(), 4);
 
-        list.insertToFront("new.txt");
+        list.insertToFront({"new.txt"});
         QCOMPARE(menu.actions().size(), 4);
+        QCOMPARE(list.anchorForPath("second.txt").position, -1);
         list.erase(0);
         QCOMPARE(menu.actions().size(), 3);
 
