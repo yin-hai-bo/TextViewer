@@ -8,6 +8,7 @@
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QScreen>
+#include <QScrollBar>
 #include "aboutbox.h"
 #include "lineheightdialog.h"
 #include "utils.h"
@@ -75,6 +76,10 @@ MainWindow::MainWindow(QSettings::Format format,
     ui->setupUi(this);
     setAcceptDrops(true);
     ui->textBrowser->setAcceptDrops(false);
+    addDocumentJumpShortcut(
+        QKeySequence(Qt::CTRL | Qt::Key_Home), &MainWindow::jumpToDocumentStart);
+    addDocumentJumpShortcut(
+        QKeySequence(Qt::CTRL | Qt::Key_End), &MainWindow::jumpToDocumentEnd);
     for (QAction * action : findChildren<QAction *>()) {
         if (!action->shortcuts().isEmpty()) {
             action->installEventFilter(this);
@@ -95,6 +100,29 @@ MainWindow::MainWindow(QSettings::Format format,
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::addDocumentJumpShortcut(
+    const QKeySequence & shortcut, void (MainWindow::*jump)())
+{
+    auto * action = new QAction(this);
+    action->setShortcut(shortcut);
+    addAction(action);
+    connect(action, &QAction::triggered, this, jump);
+}
+
+void MainWindow::jumpToDocumentStart()
+{
+    auto * verticalBar = ui->textBrowser->verticalScrollBar();
+    auto * horizontalBar = ui->textBrowser->horizontalScrollBar();
+    verticalBar->setValue(verticalBar->minimum());
+    horizontalBar->setValue(horizontalBar->minimum());
+}
+
+void MainWindow::jumpToDocumentEnd()
+{
+    auto * bar = ui->textBrowser->verticalScrollBar();
+    bar->setValue(bar->maximum());
+}
 
 static QString droppedFilePath(const QMimeData & data)
 {

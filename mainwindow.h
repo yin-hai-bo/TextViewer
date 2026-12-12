@@ -84,6 +84,9 @@ private:
     std::unique_ptr<RecentList> recentList_;
 
     void initWindowState();
+    void addDocumentJumpShortcut(const QKeySequence & shortcut, void (MainWindow::*jump)());
+    void jumpToDocumentStart();
+    void jumpToDocumentEnd();
     void initStatusBar();
     void initTextBrowser();
     void initRecentFilesMenu();

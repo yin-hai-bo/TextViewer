@@ -8,6 +8,7 @@
 #include <QMessageBox>
 #include <QMenu>
 #include <QMimeData>
+#include <QScrollBar>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -178,6 +179,7 @@ private slots:
     void shortcut_stopsAutoScrollBeforeTriggeringAction();
     void fileMenuShortcut_stopsAutoScrollWhenMenuOpens();
     void dropLocalFile_opensDocument();
+    void documentJumpShortcuts_reachBothEnds();
 };
 
 void MainWindowTest::shortcut_stopsAutoScrollBeforeTriggeringAction()
@@ -266,6 +268,35 @@ void MainWindowTest::dropLocalFile_opensDocument()
     QApplication::sendEvent(&window, &drop);
     QVERIFY(drop.isAccepted());
     QCOMPARE(viewer->toPlainText(), QString("dropped text"));
+}
+
+void MainWindowTest::documentJumpShortcuts_reachBothEnds()
+{
+    QString const path = createTestFile("document_jump", QString("line\n").repeated(2000));
+    QVERIFY(!path.isEmpty());
+
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("document_jump"));
+    window.init();
+    QVERIFY(window.openFileForTesting(path));
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+    auto * bar = viewer->verticalScrollBar();
+    QVERIFY(bar->maximum() > bar->minimum());
+
+    QTest::mouseClick(viewer->viewport(), Qt::MiddleButton, Qt::NoModifier,
+                      viewer->viewport()->rect().center());
+    QVERIFY(viewer->isAutoScrollState());
+
+    QTest::keyClick(viewer, Qt::Key_End, Qt::ControlModifier);
+    QCOMPARE(bar->value(), bar->maximum());
+    QVERIFY(!viewer->isAutoScrollState());
+
+    QTest::keyClick(viewer, Qt::Key_Home, Qt::ControlModifier);
+    QCOMPARE(bar->value(), bar->minimum());
 }
 
 void MainWindowTest::initTestCase()
