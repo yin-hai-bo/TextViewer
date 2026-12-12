@@ -40,6 +40,22 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Encoding</source>
+        <translation>编码</translation>
+    </message>
+    <message>
+        <source>Automatic Detection</source>
+        <translation>自动检测</translation>
+    </message>
+    <message>
+        <source>ANSI (system code page)</source>
+        <translation>ANSI（系统代码页）</translation>
+    </message>
+    <message>
+        <source>Could not read the file using %1.</source>
+        <translation>无法使用 %1 编码读取文件。</translation>
+    </message>
+    <message>
         <source>Word Wrap</source>
         <translation>自动换行</translation>
     </message>

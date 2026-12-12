@@ -15,7 +15,14 @@
 #include <QScreen>
 #include <QScrollBar>
 #include <QStyleHints>
+#include <QTextStream>
 #include <QtGlobal>
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QStringDecoder>
+#else
+#include <QTextCodec>
+#endif
 
 constexpr qint64 MAX_FILE_LENGTH = 1024L * 1024 * 80;
 constexpr int MAX_RECENT_FILES = 5;
@@ -189,6 +196,7 @@ void MainWindow::init()
     initStatusBar();
     initTextBrowser();
     initRecentFilesMenu();
+    initEncodingMenu();
     initLanguageMenu();
     setLanguage(config_.language());
     initThemeMenu();
@@ -208,17 +216,60 @@ void MainWindow::on_actionExit_triggered()
 
 void MainWindow::on_actionOpen_triggered()
 {
-    QString filename = QFileDialog::getOpenFileName(
+    const QString filename = QFileDialog::getOpenFileName(
         this,
         tr("Open a text file to view"),
         QString(),
         tr("Text files (*.txt);;All files (*)"),
         nullptr);
-    if (filename.isEmpty()) {
-        return;
+    if (!filename.isEmpty()) {
+        openFile(filename);
+    }
+}
+
+void MainWindow::initEncodingMenu()
+{
+    ui->actionEncodingUtf8->setData(QByteArray("UTF-8"));
+    ui->actionEncodingGb18030->setData(QByteArray("GB18030"));
+    ui->actionEncodingUtf16->setData(QByteArray("UTF-16"));
+    ui->actionEncodingUtf16Le->setData(QByteArray("UTF-16LE"));
+    ui->actionEncodingUtf16Be->setData(QByteArray("UTF-16BE"));
+    ui->actionEncodingAnsi->setData(QByteArray("ANSI"));
+
+    auto * group = new QActionGroup(ui->menu_Encoding);
+    for (auto * action : ui->menu_Encoding->actions()) {
+        action->setCheckable(true);
+        group->addAction(action);
     }
 
-    openFile(filename);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    ui->actionEncodingGb18030->setVisible(QStringDecoder("GB18030").isValid());
+#else
+    ui->actionEncodingGb18030->setVisible(QTextCodec::codecForName("GB18030") != nullptr);
+#endif
+#ifndef Q_OS_WIN
+    ui->actionEncodingAnsi->setVisible(false);
+#endif
+}
+
+void MainWindow::updateEncodingMenu()
+{
+    for (auto * action : ui->menu_Encoding->actions()) {
+        if (action->data().toByteArray() == fileEncoding_) {
+            action->setChecked(true);
+            return;
+        }
+    }
+}
+
+void MainWindow::on_menu_Encoding_triggered(QAction * action)
+{
+    if (isFileOpened()) {
+        const QString filename = fileName_;
+        if (!openFile(filename, &MainWindow::validateFile, action->data().toByteArray())) {
+            updateEncodingMenu();
+        }
+    }
 }
 
 bool MainWindow::openFileForTesting(const QString & filename)
@@ -236,7 +287,37 @@ bool MainWindow::openFile(const QString & filename)
     return openFile(filename, &MainWindow::validateFile);
 }
 
-bool MainWindow::openFile(const QString & filename, FileValidator validator)
+static bool readWithEncoding(QFile & file, const QByteArray & encoding, QString & text)
+{
+    const QByteArray data = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        return false;
+    }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    constexpr auto flags = QStringConverter::Flag::Stateless;
+    auto decoder = encoding == "ANSI"
+        ? QStringDecoder(QStringConverter::System, flags)
+        : QStringDecoder(encoding.constData(), flags);
+    if (!decoder.isValid()) {
+        return false;
+    }
+    text = decoder(data);
+    return !decoder.hasError();
+#else
+    auto * codec = encoding == "ANSI" ? QTextCodec::codecForLocale()
+                                      : QTextCodec::codecForName(encoding);
+    if (!codec) {
+        return false;
+    }
+    QTextCodec::ConverterState state;
+    text = codec->toUnicode(data.constData(), data.size(), &state);
+    return state.invalidChars == 0 && state.remainingChars == 0;
+#endif
+}
+
+bool MainWindow::openFile(const QString & filename, FileValidator validator,
+                          const QByteArray & encoding)
 {
     QString errorMsg;
     do {
@@ -251,14 +332,33 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator)
             break;
         }
 
-        QTextStream in(&file);
-        ui->textBrowser->setPlainText(in.readAll());
+        QString text;
+        QString effectiveEncoding = QString::fromLatin1(encoding);
+        if (encoding.isEmpty()) {
+            QTextStream in(&file);
+            text = in.readAll();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            effectiveEncoding = QString::fromLatin1(QStringConverter::nameForEncoding(in.encoding()));
+#else
+            if (auto * codec = in.codec()) {
+                effectiveEncoding = QString::fromLatin1(codec->name());
+            }
+#endif
+        } else if (!readWithEncoding(file, encoding, text)) {
+            errorMsg = tr("Could not read the file using %1.").arg(QString::fromLatin1(encoding));
+            break;
+        }
+        ui->textBrowser->setPlainText(text);
 
         this->setWindowTitle(
             QString("%1 - [%2]").arg(s_windowTitle).arg(QFileInfo(filename).fileName()));
         ui->actionClose->setEnabled(true);
+        ui->menu_Encoding->setEnabled(true);
 
         this->fileName_ = filename;
+        fileEncoding_ = encoding;
+        effectiveEncoding_ = effectiveEncoding;
+        updateEncodingMenu();
         this->fileSize_ = ui->textBrowser->document()->characterCount();
         refreshStatusBar();
 
@@ -299,6 +399,8 @@ void MainWindow::refreshStatusBarAutoScrollState()
 
 void MainWindow::refreshStatusBar()
 {
+    encodingStatusLabel_->setText(
+        effectiveEncoding_.isEmpty() ? QStringLiteral("\u2014") : effectiveEncoding_);
     if (isFileOpened()) {
         statusBarLabels_[DOCUMENT_LENGTH]->setText(
             tr("Text size: %1").arg(QLocale::system().toString(fileSize_)));
@@ -316,8 +418,12 @@ void MainWindow::on_actionClose_triggered()
 
     this->setWindowTitle(s_windowTitle);
     ui->actionClose->setEnabled(false);
+    ui->menu_Encoding->setEnabled(false);
 
     fileName_.clear();
+    fileEncoding_.clear();
+    effectiveEncoding_.clear();
+    updateEncodingMenu();
     fileSize_ = 0;
     refreshStatusBar();
 }
@@ -350,6 +456,10 @@ void MainWindow::initStatusBar()
         label->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         sb->addWidget(label);
     }
+    encodingStatusLabel_ = new QLabel(sb);
+    encodingStatusLabel_->setObjectName("encodingStatusLabel");
+    encodingStatusLabel_->setContentsMargins(6, 0, 6, 0);
+    sb->addPermanentWidget(encodingStatusLabel_);
 }
 
 void MainWindow::initTextBrowser()

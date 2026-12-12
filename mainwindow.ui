@@ -87,6 +87,18 @@
     <addaction name="separator"/>
     <addaction name="actionWordWrap"/>
    </widget>
+   <widget class="QMenu" name="menu_Encoding">
+    <property name="title">
+     <string>Encoding</string>
+    </property>
+    <addaction name="actionEncodingAuto"/>
+    <addaction name="actionEncodingUtf8"/>
+    <addaction name="actionEncodingGb18030"/>
+    <addaction name="actionEncodingUtf16"/>
+    <addaction name="actionEncodingUtf16Le"/>
+    <addaction name="actionEncodingUtf16Be"/>
+    <addaction name="actionEncodingAnsi"/>
+   </widget>
    <widget class="QMenu" name="menu_Help">
     <property name="title">
      <string>&amp;Help</string>
@@ -95,6 +107,7 @@
    </widget>
    <addaction name="menu_File"/>
    <addaction name="menu_View"/>
+   <addaction name="menu_Encoding"/>
    <addaction name="menu_Help"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
@@ -127,6 +140,41 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+O</string>
+   </property>
+  </action>
+  <action name="actionEncodingAuto">
+   <property name="text">
+    <string>Automatic Detection</string>
+   </property>
+  </action>
+  <action name="actionEncodingUtf8">
+   <property name="text">
+    <string notr="true">UTF-8</string>
+   </property>
+  </action>
+  <action name="actionEncodingGb18030">
+   <property name="text">
+    <string notr="true">GB18030</string>
+   </property>
+  </action>
+  <action name="actionEncodingUtf16">
+   <property name="text">
+    <string notr="true">UTF-16</string>
+   </property>
+  </action>
+  <action name="actionEncodingUtf16Le">
+   <property name="text">
+    <string notr="true">UTF-16LE</string>
+   </property>
+  </action>
+  <action name="actionEncodingUtf16Be">
+   <property name="text">
+    <string notr="true">UTF-16BE</string>
+   </property>
+  </action>
+  <action name="actionEncodingAnsi">
+   <property name="text">
+    <string>ANSI (system code page)</string>
    </property>
   </action>
   <action name="actionExit">

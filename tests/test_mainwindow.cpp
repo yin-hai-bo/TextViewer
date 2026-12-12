@@ -173,6 +173,9 @@ private slots:
     void init_selectsSystemLanguageByDefault();
     void themeMenu_remembersSelection();
     void wordWrapMenu_updatesViewerAndRemembersSelection();
+    void encodingMenu_reloadsText_data();
+    void encodingMenu_reloadsText();
+    void encodingMenu_preservesDocumentOnInvalidInput();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -434,6 +437,124 @@ void MainWindowTest::wordWrapMenu_updatesViewerAndRemembersSelection()
     QVERIFY(restoredAction->isChecked());
     QCOMPARE(restoredViewer->lineWrapMode(), QTextEdit::WidgetWidth);
     QVERIFY(testConfig(application).wordWrap());
+}
+
+void MainWindowTest::encodingMenu_reloadsText_data()
+{
+    QTest::addColumn<QByteArray>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::newRow("automatic") << QByteArray() << QByteArray::fromHex("feff4e2d6587");
+    QTest::newRow("UTF-8") << QByteArray("UTF-8") << QByteArray::fromHex("efbbbfe4b8ade69687");
+#ifdef Q_OS_WIN
+    QTest::newRow("ANSI") << QByteArray("ANSI") << QStringLiteral("\u4e2d\u6587 caf\u00e9").toLocal8Bit();
+#endif
+    QTest::newRow("GB18030") << QByteArray("GB18030") << QByteArray::fromHex("d6d0cec4");
+    QTest::newRow("UTF-16 BOM LE") << QByteArray("UTF-16") << QByteArray::fromHex("fffe2d4e8765");
+    QTest::newRow("UTF-16 BOM BE") << QByteArray("UTF-16") << QByteArray::fromHex("feff4e2d6587");
+    QTest::newRow("UTF-16LE") << QByteArray("UTF-16LE") << QByteArray::fromHex("2d4e8765");
+    QTest::newRow("UTF-16BE") << QByteArray("UTF-16BE") << QByteArray::fromHex("4e2d6587");
+}
+
+void MainWindowTest::encodingMenu_reloadsText()
+{
+    QFETCH(QByteArray, encoding);
+    QFETCH(QByteArray, bytes);
+
+    const QString application = uniqueName("encoding");
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+    auto * menu = window.findChild<QMenu *>("menu_Encoding");
+    auto * automatic = window.findChild<QAction *>("actionEncodingAuto");
+    auto * encodingStatus = window.findChild<QLabel *>("encodingStatusLabel");
+    QVERIFY(menu && automatic && encodingStatus);
+    QVERIFY(!menu->menuAction()->isEnabled());
+
+    QAction * selected = nullptr;
+    for (auto * action : menu->actions()) {
+        if (action->data().toByteArray() == encoding) {
+            selected = action;
+            break;
+        }
+    }
+    QVERIFY(selected != nullptr);
+    if (encoding == "GB18030" && !selected->isVisible()) {
+        QSKIP("This Qt build does not provide a GB18030 decoder");
+    }
+    QVERIFY(selected->isVisible());
+
+    const QString path = createTestFile("encoding", "original text");
+    QVERIFY(!path.isEmpty());
+    QVERIFY(window.openFileForTesting(path));
+    QVERIFY(menu->menuAction()->isEnabled());
+    QVERIFY(automatic->isChecked());
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+
+    selected->trigger();
+    for (const auto * action : menu->actions()) {
+        QCOMPARE(action->isChecked(), action == selected);
+    }
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+    const QString expected = encoding == "ANSI" ? QString::fromLocal8Bit(bytes)
+                                                : QStringLiteral("\u4e2d\u6587");
+    QCOMPARE(viewer->toPlainText(), expected);
+    const QString expectedEncoding = encoding.isEmpty() ? QString("UTF-16BE")
+                                                         : QString::fromLatin1(encoding);
+    QCOMPARE(encodingStatus->text(), expectedEncoding);
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{path});
+
+    QVERIFY(window.openFileForTesting(path));
+    QVERIFY(automatic->isChecked());
+    QCOMPARE(selected->isChecked(), selected == automatic);
+
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(close != nullptr);
+    close->trigger();
+    QVERIFY(!menu->menuAction()->isEnabled());
+    QCOMPARE(encodingStatus->text(), QStringLiteral("\u2014"));
+}
+
+void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
+{
+    const QString invalidPath = createTestFilePath("encoding_invalid");
+    QFile file(invalidPath);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray::fromHex("fffe2d4e8765")), 6);
+    file.close();
+
+    const QString application = uniqueName("encoding_invalid");
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+    QVERIFY(window.openFileForTesting(invalidPath));
+    auto * utf8 = window.findChild<QAction *>("actionEncodingUtf8");
+    auto * utf16 = window.findChild<QAction *>("actionEncodingUtf16");
+    QVERIFY(utf8 && utf16);
+    utf16->trigger();
+    QVERIFY(utf16->isChecked());
+
+    QString warning;
+    QTimer::singleShot(0, [&warning] {
+        auto * message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message != nullptr);
+        warning = message->text();
+        message->accept();
+    });
+    utf8->trigger();
+    QVERIFY(warning.contains("UTF-8"));
+    QVERIFY(utf16->isChecked());
+    QVERIFY(!utf8->isChecked());
+    auto * encodingStatus = window.findChild<QLabel *>("encodingStatusLabel");
+    QVERIFY(encodingStatus != nullptr);
+    QCOMPARE(encodingStatus->text(), QString("UTF-16"));
+
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+    QCOMPARE(viewer->toPlainText(), QStringLiteral("\u4e2d\u6587"));
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{invalidPath});
 }
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()

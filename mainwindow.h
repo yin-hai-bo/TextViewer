@@ -5,6 +5,7 @@
 #include "recentlist.h"
 #include "viewer.h"
 
+#include <QByteArray>
 #include <QLabel>
 #include <QMainWindow>
 #include <QScopedPointer>
@@ -50,6 +51,7 @@ private slots:
     void on_actionExit_triggered();
 
     void on_actionOpen_triggered();
+    void on_menu_Encoding_triggered(QAction * action);
 
     void on_actionClose_triggered();
 
@@ -75,8 +77,11 @@ private:
     QScopedPointer<QTranslator> translator_;
 
     QLabel * statusBarLabels_[3] = {};
+    QLabel * encodingStatusLabel_ = nullptr;
 
     QString fileName_;
+    QByteArray fileEncoding_;
+    QString effectiveEncoding_;
     int fileSize_ = 0;
 
     bool autoScrolling_ = false;
@@ -92,6 +97,8 @@ private:
     void initStatusBar();
     void initTextBrowser();
     void initRecentFilesMenu();
+    void initEncodingMenu();
+    void updateEncodingMenu();
     void initLanguageMenu();
     void setLanguage(Config::Language language);
     void initThemeMenu();
@@ -104,7 +111,8 @@ private:
 
     void addFileToRecents(const QString & filename);
     bool openFile(const QString & filename);
-    bool openFile(const QString & filename, FileValidator validator);
+    bool openFile(const QString & filename, FileValidator validator,
+                  const QByteArray & encoding = QByteArray());
     static QString validateFile(const QFile & file);
 
     void refreshStatusBar();
