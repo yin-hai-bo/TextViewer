@@ -117,30 +117,32 @@ private:
         const Config::Language language;
         const char * name;
     };
-    static const std::vector<Mapping> mapping_;
+    static constexpr Mapping MAPPING[] = {
+        {Config::Language::System, "System"},
+        {Config::Language::English, "English"},
+        {Config::Language::SimplifiedChinese, "Simplified Chinese"},
+    };
 
 public:
     static const char * toString(Config::Language language)
     {
-        auto const it
-            = std::find_if(mapping_.cbegin(), mapping_.cend(), [language](const Mapping & m) {
-                  return m.language == language;
-              });
-        return it == mapping_.cend() ? "" : it->name;
+        for (const Mapping & entry : MAPPING) {
+            if (entry.language == language) {
+                return entry.name;
+            }
+        }
+        return "";
     }
 
     static Config::Language toLanguage(const QString & name)
     {
-        auto const it = std::find_if(mapping_.cbegin(), mapping_.cend(), [name](const Mapping & m) {
-            return name.compare(m.name, Qt::CaseInsensitive) == 0;
-        });
-        return it == mapping_.cend() ? Config::Language::System : it->language;
+        for (const Mapping & entry : MAPPING) {
+            if (name.compare(entry.name, Qt::CaseInsensitive) == 0) {
+                return entry.language;
+            }
+        }
+        return Config::Language::System;
     }
-};
-const std::vector<LanguageName::Mapping> LanguageName::mapping_ = {
-    {Config::Language::System, "System"},
-    {Config::Language::English, "English"},
-    {Config::Language::SimplifiedChinese, "Simplified Chinese"},
 };
 
 Config::Language Config::language()

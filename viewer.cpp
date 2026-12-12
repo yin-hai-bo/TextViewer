@@ -3,6 +3,7 @@
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QScrollBar>
+#include <QtGlobal>
 
 static constexpr int AUTO_SCROLL_THRESHOLD = 48;
 
@@ -48,7 +49,7 @@ void Viewer::mouseReleaseEvent(QMouseEvent * event)
 int Viewer::calcAutoScrollSpeed(QPoint mouseCurrentPos)
 {
     int delta = mouseCurrentPos.y() - autoScrollAnchor_.y();
-    int absDelta = abs(delta);
+    int absDelta = qAbs(delta);
 
     if (absDelta > AUTO_SCROLL_THRESHOLD) {
         absDelta -= AUTO_SCROLL_THRESHOLD;
@@ -106,7 +107,7 @@ void Viewer::onTimerTriggered()
 
 void Viewer::startAutoScroll()
 {
-    assert(!timer_);
+    Q_ASSERT(!timer_);
     timer_.reset(new QTimer());
     timer_.connect(&QTimer::timeout, this, &Viewer::onTimerTriggered);
     timer_->start(50);

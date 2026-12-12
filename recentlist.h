@@ -2,11 +2,10 @@
 #define RECENTLIST_H
 
 #include <QAction>
+#include <QList>
 #include <QMenu>
 #include <QSignalMapper>
-
-#include <deque>
-#include <memory>
+#include <QStringList>
 
 class RecentList : public QObject
 {
@@ -16,14 +15,14 @@ public:
         virtual void onActionRecentFile(int index, const QString & filename) = 0;
     };
 
-    typedef std::deque<QString>::const_iterator filename_it;
+    using filename_it = QStringList::const_iterator;
 
-    RecentList(size_t maxFiles, IRecentFileSignalReceiver & receiver, QMenu & menu);
+    RecentList(int maxFiles, IRecentFileSignalReceiver & receiver, QMenu & menu);
     RecentList(const RecentList &) = delete;
     RecentList & operator=(const RecentList &) = delete;
     ~RecentList();
 
-    void init(QStringList && filename);
+    void init(const QStringList & filenames);
     void insertToFront(const QString & filename);
     void erase(int index);
 
@@ -34,16 +33,17 @@ private slots:
     void onActionTriggered(int index) const;
 
 private:
+    void appendAction();
     void resetActions();
 
-    const size_t maxFiles_;
+    const int maxFiles_;
     IRecentFileSignalReceiver & recentFileSignalReceiver_;
     QMenu & menu_;
     QAction * separator_ = nullptr;
 
     QSignalMapper signalMapper_;
-    std::deque<QString> filenames_;
-    std::deque<std::unique_ptr<QAction> > actions_;
+    QStringList filenames_;
+    QList<QAction *> actions_;
 };
 
 #endif // RECENTLIST_H

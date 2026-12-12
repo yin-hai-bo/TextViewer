@@ -1,5 +1,6 @@
 #include "recentlist.h"
 
+#include <QPointer>
 #include <QtTest>
 
 class FakeRecentFileReceiver : public RecentList::IRecentFileSignalReceiver
@@ -22,6 +23,7 @@ class RecentListTest : public QObject
 private slots:
     void insertToFront_reordersExistingEntries();
     void triggeringAction_reportsMappedEntry();
+    void menuActions_followRecentListLifetime();
 
 private:
     static QList<QAction *> recentActions(const QMenu & menu);
@@ -70,6 +72,32 @@ void RecentListTest::triggeringAction_reportsMappedEntry()
 
     QCOMPARE(receiver.index, 1);
     QCOMPARE(receiver.filename, QString("beta.txt"));
+}
+
+void RecentListTest::menuActions_followRecentListLifetime()
+{
+    QMenu menu;
+    auto * originalAction = menu.addAction("Original action");
+    FakeRecentFileReceiver receiver;
+    QPointer<QAction> remainingAction;
+    {
+        RecentList list(2, receiver, menu);
+        list.init(QStringList{"first.txt", "second.txt", "third.txt"});
+        QCOMPARE(menu.actions().size(), 4);
+
+        list.insertToFront("new.txt");
+        QCOMPARE(menu.actions().size(), 4);
+        list.erase(0);
+        QCOMPARE(menu.actions().size(), 3);
+
+        remainingAction = menu.actions().last();
+        remainingAction->trigger();
+        QCOMPARE(receiver.index, 0);
+        QCOMPARE(receiver.filename, QString("first.txt"));
+    }
+
+    QVERIFY(remainingAction.isNull());
+    QCOMPARE(menu.actions(), QList<QAction *>{originalAction});
 }
 
 QTEST_MAIN(RecentListTest)

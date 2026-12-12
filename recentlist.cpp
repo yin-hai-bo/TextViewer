@@ -1,8 +1,6 @@
 #include "recentlist.h"
 
-using namespace std;
-
-typedef std::unique_ptr<QAction> ActionPtr;
+#include <QtGlobal>
 
 static QString makeActionName(const QString & filename, int index)
 {
@@ -17,7 +15,7 @@ static void removeMenuAction(QMenu & menu, QAction * action)
     }
 }
 
-RecentList::RecentList(size_t maxFiles, IRecentFileSignalReceiver & receiver, QMenu & menu)
+RecentList::RecentList(int maxFiles, IRecentFileSignalReceiver & receiver, QMenu & menu)
     : maxFiles_(maxFiles)
     , recentFileSignalReceiver_(receiver)
     , menu_(menu)
@@ -27,37 +25,17 @@ RecentList::RecentList(size_t maxFiles, IRecentFileSignalReceiver & receiver, QM
 
 RecentList::~RecentList()
 {
-    this->filenames_.clear();
-    for (auto & action : this->actions_) {
-        QObject::disconnect(
-            action.get(),
-            &QAction::triggered,
-            &this->signalMapper_,
-            qOverload<>(&QSignalMapper::map));
-    }
-    this->actions_.clear();
-    removeMenuAction(this->menu_, separator_);
-    separator_ = nullptr;
+    removeMenuAction(menu_, separator_);
 }
 
-void RecentList::init(QStringList && filenames)
+void RecentList::init(const QStringList & filenames)
 {
-    assert(this->filenames_.empty());
-    assert(this->actions_.empty());
+    Q_ASSERT(filenames_.isEmpty());
+    Q_ASSERT(actions_.isEmpty());
 
-    QStringList::iterator it = filenames.begin();
-    while (this->filenames_.size() < maxFiles_ && it != filenames.end()) {
-        this->filenames_.push_back(std::move(*it++));
-    }
-
-    if (!this->filenames_.empty()) {
-        separator_ = this->menu_.addSeparator();
-    }
-
-    for (const QString & filename : this->filenames_) {
-        ActionPtr action(new QAction);
-        this->menu_.addAction(action.get());
-        this->actions_.push_back(std::move(action));
+    filenames_ = filenames.mid(0, maxFiles_);
+    while (actions_.size() < filenames_.size()) {
+        appendAction();
     }
 
     resetActions();
@@ -65,22 +43,15 @@ void RecentList::init(QStringList && filenames)
 
 void RecentList::insertToFront(const QString & filename)
 {
-    auto const it = find(this->filenames_.begin(), filenames_.end(), filename);
-    if (it != this->filenames_.end()) {
-        QString s(std::move(*it));
-        this->filenames_.erase(it);
-        this->filenames_.push_front(std::move(s));
+    const auto index = filenames_.indexOf(filename);
+    if (index >= 0) {
+        filenames_.move(index, 0);
     } else {
-        filenames_.push_front(filename);
+        filenames_.prepend(filename);
         if (filenames_.size() > maxFiles_) {
-            filenames_.pop_back();
+            filenames_.removeLast();
         } else {
-            ActionPtr action(new QAction);
-            if (separator_ == nullptr) {
-                separator_ = this->menu_.addSeparator();
-            }
-            this->menu_.addAction(action.get());
-            this->actions_.push_back(std::move(action));
+            appendAction();
         }
     }
     resetActions();
@@ -88,37 +59,45 @@ void RecentList::insertToFront(const QString & filename)
 
 void RecentList::erase(int index)
 {
-    this->filenames_.erase(this->filenames_.begin() + index);
-    auto & action = this->actions_.back();
+    filenames_.removeAt(index);
+    auto * action = actions_.takeLast();
     QObject::disconnect(
-        action.get(), &QAction::triggered, &this->signalMapper_, qOverload<>(&QSignalMapper::map));
-    this->actions_.pop_back();
-    if (this->filenames_.empty()) {
-        removeMenuAction(this->menu_, separator_);
+        action, &QAction::triggered, &signalMapper_, qOverload<>(&QSignalMapper::map));
+    signalMapper_.removeMappings(action);
+    menu_.removeAction(action);
+    action->deleteLater();
+    if (filenames_.isEmpty()) {
+        removeMenuAction(menu_, separator_);
         separator_ = nullptr;
     }
-    this->resetActions();
+    resetActions();
 }
 
 void RecentList::onActionTriggered(int index) const
 {
-    recentFileSignalReceiver_.onActionRecentFile(index, filenames_[index]);
+    const QString filename = filenames_.at(index);
+    recentFileSignalReceiver_.onActionRecentFile(index, filename);
+}
+
+void RecentList::appendAction()
+{
+    if (!separator_) {
+        separator_ = menu_.addSeparator();
+    }
+    auto * action = new QAction(this);
+    menu_.addAction(action);
+    actions_.append(action);
+    QObject::connect(action, &QAction::triggered, &signalMapper_, qOverload<>(&QSignalMapper::map));
 }
 
 void RecentList::resetActions()
 {
-    assert(this->actions_.size() == this->filenames_.size());
+    Q_ASSERT(actions_.size() == filenames_.size());
 
     int index = 0;
-    for (auto & action : this->actions_) {
+    for (auto * action : actions_) {
         action->setText(makeActionName(filenames_[index], index));
-        QObject::connect(
-            action.get(),
-            &QAction::triggered,
-            &signalMapper_,
-            qOverload<>(&QSignalMapper::map),
-            Qt::UniqueConnection);
-        signalMapper_.setMapping(action.get(), index);
+        signalMapper_.setMapping(action, index);
         ++index;
     }
 }
