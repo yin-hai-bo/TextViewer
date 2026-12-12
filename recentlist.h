@@ -25,7 +25,9 @@ public:
     void init(const QStringList & filenames);
     void insertToFront(const QString & filename);
     void erase(int index);
+    void clear();
 
+    bool isEmpty() const { return filenames_.isEmpty(); }
     filename_it cbegin() const { return filenames_.cbegin(); }
     filename_it cend() const { return filenames_.cend(); }
 

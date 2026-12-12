@@ -7,6 +7,7 @@
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -180,9 +181,11 @@ private slots:
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
     void openFile_usesInjectedValidator();
-    void openFile_updatesRecentMenuAndDeduplicates();
-    void recentMenuAction_reopensFileAndPromotesEntry();
-    void closeEvent_persistsWindowGeometry();
+    void closingFiles_updatesRecentMenuAndDeduplicates();
+    void recentMenuAction_promotesEntryOnlyAfterClose();
+    void recentFiles_canRemoveAndClearHistory();
+    void exiting_persistsGeometryAndCurrentDocument_data();
+    void exiting_persistsGeometryAndCurrentDocument();
     void shortcut_stopsAutoScrollBeforeTriggeringAction();
     void fileMenuShortcut_stopsAutoScrollWhenMenuOpens();
     void dropLocalFile_opensDocument();
@@ -505,7 +508,7 @@ void MainWindowTest::encodingMenu_reloadsText()
     const QString expectedEncoding = encoding.isEmpty() ? QString("UTF-16BE")
                                                          : QString::fromLatin1(encoding);
     QCOMPARE(encodingStatus->text(), expectedEncoding);
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{path});
+    QVERIFY(testConfig(application).recentFiles().isEmpty());
 
     QVERIFY(window.openFileForTesting(path));
     QVERIFY(automatic->isChecked());
@@ -516,6 +519,7 @@ void MainWindowTest::encodingMenu_reloadsText()
     close->trigger();
     QVERIFY(!menu->menuAction()->isEnabled());
     QCOMPARE(encodingStatus->text(), QStringLiteral("\u2014"));
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{path});
 }
 
 void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
@@ -554,7 +558,7 @@ void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
     auto * viewer = window.findChild<Viewer *>("textBrowser");
     QVERIFY(viewer != nullptr);
     QCOMPARE(viewer->toPlainText(), QStringLiteral("\u4e2d\u6587"));
-    QCOMPARE(testConfig(application).recentFiles(), QStringList{invalidPath});
+    QVERIFY(testConfig(application).recentFiles().isEmpty());
 }
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()
@@ -597,8 +601,7 @@ void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()
     QCOMPARE(statusBarDocumentText(window), QString("Text size: 12"));
 
     Config reloaded = testConfig(application);
-    QStringList const expectedRecentFiles{path};
-    QCOMPARE(reloaded.recentFiles(), expectedRecentFiles);
+    QVERIFY(reloaded.recentFiles().isEmpty());
 }
 
 void MainWindowTest::openFile_rejectsEmptyFile()
@@ -671,7 +674,7 @@ void MainWindowTest::openFile_usesInjectedValidator()
     QVERIFY(reloaded.recentFiles().isEmpty());
 }
 
-void MainWindowTest::openFile_updatesRecentMenuAndDeduplicates()
+void MainWindowTest::closingFiles_updatesRecentMenuAndDeduplicates()
 {
     QString const firstPath = createTestFile("first", "first");
     QString const secondPath = createTestFile("second", "second");
@@ -683,11 +686,17 @@ void MainWindowTest::openFile_updatesRecentMenuAndDeduplicates()
     window.init();
 
     QVERIFY(window.openFileForTesting(firstPath));
+    QVERIFY(testConfig(application).recentFiles().isEmpty());
     QVERIFY(window.openFileForTesting(secondPath));
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{firstPath});
     QVERIFY(window.openFileForTesting(firstPath));
+    const QStringList beforeClose{secondPath, firstPath};
+    QCOMPARE(testConfig(application).recentFiles(), beforeClose);
 
     auto * menu = window.findChild<QMenu *>("menu_File");
-    QVERIFY(menu != nullptr);
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(menu && close);
+    close->trigger();
 
     QList<QAction *> const actions = recentFileActions(*menu);
     QCOMPARE(actions.size(), 2);
@@ -699,7 +708,7 @@ void MainWindowTest::openFile_updatesRecentMenuAndDeduplicates()
     QCOMPARE(reloaded.recentFiles(), expectedRecentFiles);
 }
 
-void MainWindowTest::recentMenuAction_reopensFileAndPromotesEntry()
+void MainWindowTest::recentMenuAction_promotesEntryOnlyAfterClose()
 {
     QString const firstPath = createTestFile("reopen_first", "alpha");
     QString const secondPath = createTestFile("reopen_second", "beta");
@@ -715,8 +724,9 @@ void MainWindowTest::recentMenuAction_reopensFileAndPromotesEntry()
 
     auto * menu = window.findChild<QMenu *>("menu_File");
     auto * viewer = window.findChild<Viewer *>("textBrowser");
-    QVERIFY(menu != nullptr);
-    QVERIFY(viewer != nullptr);
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(menu && viewer && close);
+    close->trigger();
 
     QList<QAction *> actions = recentFileActions(*menu);
     QCOMPARE(actions.size(), 2);
@@ -727,8 +737,12 @@ void MainWindowTest::recentMenuAction_reopensFileAndPromotesEntry()
     QCOMPARE(
         window.windowTitle(),
         QString("Text Viewer - [%1]").arg(QFileInfo(firstPath).fileName()));
+    const QStringList beforeClose{secondPath, firstPath};
+    QCOMPARE(testConfig(application).recentFiles(), beforeClose);
 
+    close->trigger();
     actions = recentFileActions(*menu);
+    QCOMPARE(actions.size(), 2);
     QCOMPARE(actions[0]->text(), QString("1 - %1").arg(firstPath));
     QCOMPARE(actions[1]->text(), QString("2 - %1").arg(secondPath));
 
@@ -737,8 +751,74 @@ void MainWindowTest::recentMenuAction_reopensFileAndPromotesEntry()
     QCOMPARE(reloaded.recentFiles(), expectedRecentFiles);
 }
 
-void MainWindowTest::closeEvent_persistsWindowGeometry()
+void MainWindowTest::recentFiles_canRemoveAndClearHistory()
 {
+    const QString firstPath = createTestFile("remove_recent", "first document");
+    const QString currentPath = createTestFile("clear_recents", "current document");
+    QVERIFY(!firstPath.isEmpty());
+    QVERIFY(!currentPath.isEmpty());
+
+    const QString application = uniqueName("manage_recents");
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+
+    auto * remove = window.findChild<QAction *>("actionRemoveRecentFile");
+    auto * clear = window.findChild<QAction *>("actionClearRecentFiles");
+    auto * menu = window.findChild<QMenu *>("menu_File");
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(remove && clear && menu && viewer && close);
+    QVERIFY(!remove->isEnabled());
+    QVERIFY(!clear->isEnabled());
+
+    QVERIFY(window.openFileForTesting(firstPath));
+    QVERIFY(window.openFileForTesting(currentPath));
+    close->trigger();
+    QVERIFY(window.openFileForTesting(currentPath));
+    QVERIFY(remove->isEnabled());
+    QVERIFY(clear->isEnabled());
+    QCOMPARE(recentFileActions(*menu).size(), 2);
+
+    QTimer::singleShot(0, [&currentPath] {
+        auto * dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog != nullptr);
+        dialog->setTextValue(currentPath);
+        dialog->accept();
+    });
+    remove->trigger();
+    QCOMPARE(recentFileActions(*menu).size(), 1);
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{firstPath});
+    QCOMPARE(viewer->toPlainText(), QString("current document"));
+
+    close->trigger();
+    const QStringList restored{currentPath, firstPath};
+    QCOMPARE(testConfig(application).recentFiles(), restored);
+    QVERIFY(window.openFileForTesting(currentPath));
+
+    clear->trigger();
+    QVERIFY(recentFileActions(*menu).isEmpty());
+    QVERIFY(testConfig(application).recentFiles().isEmpty());
+    QVERIFY(!remove->isEnabled());
+    QVERIFY(!clear->isEnabled());
+    QCOMPARE(viewer->toPlainText(), QString("current document"));
+    QVERIFY(QFileInfo::exists(firstPath));
+    QVERIFY(QFileInfo::exists(currentPath));
+
+    close->trigger();
+    QCOMPARE(recentFileActions(*menu).size(), 1);
+    QCOMPARE(testConfig(application).recentFiles(), QStringList{currentPath});
+}
+
+void MainWindowTest::exiting_persistsGeometryAndCurrentDocument_data()
+{
+    QTest::addColumn<bool>("useExitAction");
+    QTest::newRow("close window") << false;
+    QTest::newRow("file menu exit") << true;
+}
+
+void MainWindowTest::exiting_persistsGeometryAndCurrentDocument()
+{
+    QFETCH(bool, useExitAction);
     QString const application = uniqueName("geometry");
 
     MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
@@ -746,14 +826,26 @@ void MainWindowTest::closeEvent_persistsWindowGeometry()
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
+    const QString path = createTestFile("window_close", "current document");
+    QVERIFY(!path.isEmpty());
+    QVERIFY(window.openFileForTesting(path));
+    QVERIFY(testConfig(application).recentFiles().isEmpty());
+
     window.resize(640, 480);
     QByteArray const expected = window.saveGeometry();
 
-    window.close();
+    if (useExitAction) {
+        auto * exitAction = window.findChild<QAction *>("actionExit");
+        QVERIFY(exitAction != nullptr);
+        exitAction->trigger();
+    } else {
+        QVERIFY(window.close());
+    }
     QVERIFY(window.isHidden());
 
     Config reloaded = testConfig(application);
     QCOMPARE(reloaded.windowGeometry(), expected);
+    QCOMPARE(reloaded.recentFiles(), QStringList{path});
 }
 
 QTEST_MAIN(MainWindowTest)

@@ -73,6 +73,13 @@ void RecentList::erase(int index)
     resetActions();
 }
 
+void RecentList::clear()
+{
+    while (!isEmpty()) {
+        erase(0);
+    }
+}
+
 void RecentList::onActionTriggered(int index) const
 {
     const QString filename = filenames_.at(index);

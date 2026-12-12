@@ -40,6 +40,22 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Remove Recent File...</source>
+        <translation>移除最近文件记录…</translation>
+    </message>
+    <message>
+        <source>Clear Recent Files</source>
+        <translation>清空最近文件列表</translation>
+    </message>
+    <message>
+        <source>Remove Recent File</source>
+        <translation>移除最近文件记录</translation>
+    </message>
+    <message>
+        <source>Recent file:</source>
+        <translation>最近打开的文件：</translation>
+    </message>
+    <message>
         <source>Encoding</source>
         <translation>编码</translation>
     </message>

@@ -51,6 +51,8 @@ private slots:
     void on_actionExit_triggered();
 
     void on_actionOpen_triggered();
+    void on_actionRemoveRecentFile_triggered();
+    void on_actionClearRecentFiles_triggered();
     void on_menu_Encoding_triggered(QAction * action);
 
     void on_actionClose_triggered();
@@ -97,6 +99,7 @@ private:
     void initStatusBar();
     void initTextBrowser();
     void initRecentFilesMenu();
+    void updateRecentFileActions();
     void initEncodingMenu();
     void updateEncodingMenu();
     void initLanguageMenu();
@@ -110,6 +113,7 @@ private:
     void resetLanguage();
 
     void addFileToRecents(const QString & filename);
+    void saveRecentFiles();
     bool openFile(const QString & filename);
     bool openFile(const QString & filename, FileValidator validator,
                   const QByteArray & encoding = QByteArray());

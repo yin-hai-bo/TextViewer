@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFontDialog>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScreen>
@@ -205,6 +206,9 @@ void MainWindow::init()
 
 void MainWindow::closeEvent(QCloseEvent * event)
 {
+    if (isFileOpened()) {
+        on_actionClose_triggered();
+    }
     config_.setWindowGeometry(this->saveGeometry());
     QMainWindow::closeEvent(event);
 }
@@ -348,6 +352,9 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
             errorMsg = tr("Could not read the file using %1.").arg(QString::fromLatin1(encoding));
             break;
         }
+        if (isFileOpened() && fileName_ != filename) {
+            addFileToRecents(fileName_);
+        }
         ui->textBrowser->setPlainText(text);
 
         this->setWindowTitle(
@@ -361,8 +368,6 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
         updateEncodingMenu();
         this->fileSize_ = ui->textBrowser->document()->characterCount();
         refreshStatusBar();
-
-        this->addFileToRecents(filename);
 
         setTextBrowserLineHeight(ui->textBrowser, config_.lineHeight());
 
@@ -414,6 +419,9 @@ void MainWindow::refreshStatusBar()
 
 void MainWindow::on_actionClose_triggered()
 {
+    if (isFileOpened()) {
+        addFileToRecents(fileName_);
+    }
     ui->textBrowser->documentClosed();
 
     this->setWindowTitle(s_windowTitle);
@@ -475,6 +483,14 @@ void MainWindow::initTextBrowser()
 void MainWindow::initRecentFilesMenu()
 {
     this->recentList_->init(config_.recentFiles());
+    updateRecentFileActions();
+}
+
+void MainWindow::updateRecentFileActions()
+{
+    const bool hasRecents = !recentList_->isEmpty();
+    ui->actionRemoveRecentFile->setEnabled(hasRecents);
+    ui->actionClearRecentFiles->setEnabled(hasRecents);
 }
 
 void MainWindow::resetLanguage()
@@ -595,7 +611,32 @@ void MainWindow::initThemeMenu()
 void MainWindow::addFileToRecents(const QString & filename)
 {
     recentList_->insertToFront(filename);
+    saveRecentFiles();
+}
+
+void MainWindow::saveRecentFiles()
+{
     config_.setRecentFiles(recentList_->cbegin(), recentList_->cend());
+    updateRecentFileActions();
+}
+
+void MainWindow::on_actionRemoveRecentFile_triggered()
+{
+    const QStringList filenames(recentList_->cbegin(), recentList_->cend());
+    bool accepted = false;
+    const QString selected = QInputDialog::getItem(
+        this, tr("Remove Recent File"), tr("Recent file:"), filenames, 0, false, &accepted);
+    const int index = filenames.indexOf(selected);
+    if (accepted && index >= 0) {
+        recentList_->erase(index);
+        saveRecentFiles();
+    }
+}
+
+void MainWindow::on_actionClearRecentFiles_triggered()
+{
+    recentList_->clear();
+    saveRecentFiles();
 }
 
 void MainWindow::on_actionFont_triggered()
@@ -679,7 +720,7 @@ void MainWindow::onActionRecentFile(int index, const QString & filename)
 {
     if (!this->openFile(filename)) {
         this->recentList_->erase(index);
-        this->config_.setRecentFiles(recentList_->cbegin(), recentList_->cend());
+        saveRecentFiles();
     }
 }
 

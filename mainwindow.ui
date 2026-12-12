@@ -52,6 +52,9 @@
     <addaction name="actionOpen"/>
     <addaction name="actionClose"/>
     <addaction name="separator"/>
+    <addaction name="actionRemoveRecentFile"/>
+    <addaction name="actionClearRecentFiles"/>
+    <addaction name="separator"/>
     <addaction name="actionExit"/>
    </widget>
    <widget class="QMenu" name="menu_View">
@@ -175,6 +178,16 @@
   <action name="actionEncodingAnsi">
    <property name="text">
     <string>ANSI (system code page)</string>
+   </property>
+  </action>
+  <action name="actionRemoveRecentFile">
+   <property name="text">
+    <string>Remove Recent File...</string>
+   </property>
+  </action>
+  <action name="actionClearRecentFiles">
+   <property name="text">
+    <string>Clear Recent Files</string>
    </property>
   </action>
   <action name="actionExit">
