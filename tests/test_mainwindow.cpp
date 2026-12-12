@@ -28,18 +28,6 @@ QTemporaryDir & settingsRoot()
     return DIR;
 }
 
-void configureTestSettingsBackend()
-{
-    static bool CONFIGURED = false;
-    if (CONFIGURED) {
-        return;
-    }
-
-    QVERIFY2(settingsRoot().isValid(), "Failed to create temporary settings directory");
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsRoot().path());
-    CONFIGURED = true;
-}
-
 QString uniqueName(const char * suffix)
 {
     return QString("TextViewerMainWindowTests_%1_%2")
@@ -49,13 +37,13 @@ QString uniqueName(const char * suffix)
 
 Config testConfig(const QString & application)
 {
-    configureTestSettingsBackend();
-    return Config(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    const QDir directory(settingsRoot().filePath(application));
+    return Config(directory.filePath("roaming/preferences.json"),
+                  directory.filePath("local/state.json"));
 }
 
 QString createTestFile(const char * suffix, const QString & content)
 {
-    configureTestSettingsBackend();
     QString const path = QDir(QDir::currentPath())
                              .filePath("main_window_test_files/" + uniqueName(suffix) + ".txt");
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -76,7 +64,6 @@ QString createTestFile(const char * suffix, const QString & content)
 
 QString createTestFilePath(const char * suffix)
 {
-    configureTestSettingsBackend();
     QString const path = QDir(QDir::currentPath())
                              .filePath("main_window_test_files/" + uniqueName(suffix) + ".txt");
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -197,7 +184,7 @@ void MainWindowTest::shortcut_stopsAutoScrollBeforeTriggeringAction()
     QString const path = createTestFile("shortcut", "hello\nworld");
     QVERIFY(!path.isEmpty());
 
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("shortcut"));
+    MainWindow window(testConfig(uniqueName("shortcut")));
     window.init();
     QVERIFY(window.openFileForTesting(path));
     window.show();
@@ -232,7 +219,7 @@ void MainWindowTest::fileMenuShortcut_stopsAutoScrollWhenMenuOpens()
 
     QString const application = uniqueName("file_menu");
     testConfig(application).setLanguage(Config::Language::English);
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
     QVERIFY(window.openFileForTesting(path));
     window.show();
@@ -260,7 +247,7 @@ void MainWindowTest::dropLocalFile_opensDocument()
     QString const path = createTestFile("drop", "dropped text");
     QVERIFY(!path.isEmpty());
 
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("drop"));
+    MainWindow window(testConfig(uniqueName("drop")));
     window.init();
     QVERIFY(window.acceptDrops());
     auto * viewer = window.findChild<Viewer *>("textBrowser");
@@ -285,7 +272,7 @@ void MainWindowTest::documentJumpShortcuts_reachBothEnds()
     QString const path = createTestFile("document_jump", QString("line\n").repeated(2000));
     QVERIFY(!path.isEmpty());
 
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("document_jump"));
+    MainWindow window(testConfig(uniqueName("document_jump")));
     window.init();
     QVERIFY(window.openFileForTesting(path));
     window.show();
@@ -311,12 +298,12 @@ void MainWindowTest::documentJumpShortcuts_reachBothEnds()
 
 void MainWindowTest::initTestCase()
 {
-    configureTestSettingsBackend();
+    QVERIFY(settingsRoot().isValid());
 }
 
 void MainWindowTest::init_startsWithClosedDocumentState()
 {
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("empty_state"));
+    MainWindow window(testConfig(uniqueName("empty_state")));
     window.init();
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -349,7 +336,7 @@ void MainWindowTest::init_startsWithClosedDocumentState()
 void MainWindowTest::themeMenu_remembersSelection()
 {
     const QString application = uniqueName("theme");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * menu = window.findChild<QMenu *>("menu_Theme");
@@ -377,7 +364,7 @@ void MainWindowTest::themeMenu_remembersSelection()
     }
 
     {
-        MainWindow reopened(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+        MainWindow reopened(testConfig(application));
         reopened.init();
         auto * restored = reopened.findChild<QAction *>("actionThemeDark");
         QVERIFY(restored && restored->isChecked());
@@ -411,7 +398,7 @@ void MainWindowTest::wordWrapMenu_updatesViewerAndRemembersSelection()
     const QString path = createTestFile("word_wrap", QString(2000, 'x'));
     QVERIFY(!path.isEmpty());
 
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
     window.show();
     QVERIFY(window.openFileForTesting(path));
@@ -428,7 +415,7 @@ void MainWindowTest::wordWrapMenu_updatesViewerAndRemembersSelection()
     QCOMPARE(viewer->lineWrapMode(), QTextEdit::NoWrap);
     QTRY_VERIFY(viewer->horizontalScrollBar()->maximum() > 0);
 
-    MainWindow reopened(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow reopened(testConfig(application));
     reopened.init();
     auto * restoredAction = reopened.findChild<QAction *>("actionWordWrap");
     auto * restoredViewer = reopened.findChild<Viewer *>("textBrowser");
@@ -464,7 +451,7 @@ void MainWindowTest::encodingMenu_reloadsText()
     QFETCH(QByteArray, bytes);
 
     const QString application = uniqueName("encoding");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
     auto * menu = window.findChild<QMenu *>("menu_Encoding");
     auto * automatic = window.findChild<QAction *>("actionEncodingAuto");
@@ -531,7 +518,7 @@ void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
     file.close();
 
     const QString application = uniqueName("encoding_invalid");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
     QVERIFY(window.openFileForTesting(invalidPath));
     auto * utf8 = window.findChild<QAction *>("actionEncodingUtf8");
@@ -563,7 +550,7 @@ void MainWindowTest::encodingMenu_preservesDocumentOnInvalidInput()
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()
 {
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("language"));
+    MainWindow window(testConfig(uniqueName("language")));
     window.init();
 
     auto * systemAction = window.findChild<QAction *>("actionLanguageSystem");
@@ -585,7 +572,7 @@ void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()
     QVERIFY(!path.isEmpty());
 
     QString const application = uniqueName("open_success");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * viewer = window.findChild<Viewer *>("textBrowser");
@@ -610,7 +597,7 @@ void MainWindowTest::openFile_rejectsEmptyFile()
     QVERIFY(!path.isEmpty());
 
     QString const application = uniqueName("open_empty");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * viewer = window.findChild<Viewer *>("textBrowser");
@@ -632,7 +619,7 @@ void MainWindowTest::openFile_rejectsMissingFile()
 {
     QString const path = createTestFilePath("missing");
     QString const application = uniqueName("open_missing");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * viewer = window.findChild<Viewer *>("textBrowser");
@@ -656,7 +643,7 @@ void MainWindowTest::openFile_usesInjectedValidator()
     QVERIFY(!path.isEmpty());
 
     QString const application = uniqueName("open_validator");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * viewer = window.findChild<Viewer *>("textBrowser");
@@ -682,7 +669,7 @@ void MainWindowTest::closingFiles_updatesRecentMenuAndDeduplicates()
     QVERIFY(!secondPath.isEmpty());
 
     QString const application = uniqueName("recent_dedup");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     QVERIFY(window.openFileForTesting(firstPath));
@@ -716,7 +703,7 @@ void MainWindowTest::recentMenuAction_promotesEntryOnlyAfterClose()
     QVERIFY(!secondPath.isEmpty());
 
     QString const application = uniqueName("recent_reopen");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     QVERIFY(window.openFileForTesting(firstPath));
@@ -759,7 +746,7 @@ void MainWindowTest::recentFiles_canRemoveAndClearHistory()
     QVERIFY(!currentPath.isEmpty());
 
     const QString application = uniqueName("manage_recents");
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
 
     auto * remove = window.findChild<QAction *>("actionRemoveRecentFile");
@@ -821,7 +808,7 @@ void MainWindowTest::exiting_persistsGeometryAndCurrentDocument()
     QFETCH(bool, useExitAction);
     QString const application = uniqueName("geometry");
 
-    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    MainWindow window(testConfig(application));
     window.init();
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));

@@ -305,4 +305,11 @@
         <translation>自动滚屏（向下）</translation>
     </message>
 </context>
+<context>
+    <name>main</name>
+    <message>
+        <source>Could not locate the settings directories.</source>
+        <translation>无法找到配置目录。</translation>
+    </message>
+</context>
 </TS>

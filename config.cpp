@@ -1,189 +1,213 @@
 #include "config.h"
 
-#include <QSettings>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLockFile>
+#include <QSaveFile>
 
-static const char KEY_FONT[] = "font";
-static const char KEY_FAMILY[] = "family";
-static const char KEY_POINTSIZE[] = "pointSize";
-static const char KEY_STYLE[] = "style";
-static const char KEY_WEIGHT[] = "weight";
+namespace {
+constexpr char FONT[] = "font";
+constexpr char FAMILY[] = "family";
+constexpr char POINT_SIZE[] = "pointSize";
+constexpr char STYLE[] = "style";
+constexpr char WEIGHT[] = "weight";
+constexpr char GEOMETRY[] = "windowGeometry";
+constexpr char RECENT_DOCUMENTS[] = "recentDocuments";
+constexpr char LINE_HEIGHT[] = "lineHeight";
+constexpr char WORD_WRAP[] = "wordWrap";
+constexpr char LANGUAGE[] = "language";
+constexpr char THEME[] = "theme";
 
-static const char KEY_WINDOW_STATE[] = "windowState";
-static const char KEY_GEOMETRY[] = "geometry";
-
-static const char GROUP_VIEW[] = "view";
-static const char KEY_LINE_HEIGHT[] = "lineHeight";
-static const char KEY_WORD_WRAP[] = "wordWrap";
-
-const char Config::KEY_RECENT_FILES[] = "recentFiles";
-
-static const char KEY_LANGUAGE[] = "language";
-static const char KEY_THEME[] = "theme";
-
-static const QVariant EMPTY_STR(QString(""));
-
-class FontConfig
+bool readObject(const QString & path, QJsonObject & object)
 {
-public:
-    static void save(QSettings & settings, const QFont & font)
-    {
-        SettingsGroupGuard sgg(settings, KEY_FONT);
-        settings.setValue(KEY_FAMILY, font.family());
-        settings.setValue(KEY_POINTSIZE, font.pointSize());
-        settings.setValue(KEY_STYLE, font.style());
-        settings.setValue(KEY_WEIGHT, font.weight());
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (!file.exists()) {
+            return true;
+        }
+        qWarning() << "Could not open settings:" << path << file.errorString();
+        return false;
     }
 
-    static QFont load(QSettings & settings)
-    {
-        QFont result;
-        SettingsGroupGuard sgg(settings, KEY_FONT);
-        result.setFamily(settings.value(KEY_FAMILY, result.family()).toString());
-        result.setPointSize(settings.value(KEY_POINTSIZE, result.pointSize()).toInt());
-        result.setStyle((QFont::Style) settings.value(KEY_STYLE, (int) result.style()).toInt());
-        result.setWeight((QFont::Weight) settings.value(KEY_WEIGHT, (int) result.weight()).toInt());
-        return result;
+    const auto bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        qWarning() << "Could not read settings:" << path << file.errorString();
+        return false;
     }
-};
 
-Config::Config(const QString & organization, const QString & application)
-    : settings_(organization, application)
-{}
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(bytes, &error);
+    if (!document.isObject()) {
+        qWarning() << "Invalid JSON settings:" << path
+                   << (error.error == QJsonParseError::NoError
+                           ? QStringLiteral("Expected an object") : error.errorString());
+        return false;
+    }
+    object = document.object();
+    return true;
+}
 
-Config::Config(QSettings::Format format,
-               QSettings::Scope scope,
-               const QString & organization,
-               const QString & application)
-    : settings_(format, scope, organization, application)
+QJsonValue readValue(const QString & path, const QString & key)
+{
+    QJsonObject object;
+    readObject(path, object);
+    return object.value(key);
+}
+
+void writeValue(const QString & path, const QString & key, const QJsonValue & value)
+{
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
+        qWarning() << "Could not create settings directory for:" << path;
+        return;
+    }
+
+    QLockFile lock(path + ".lock");
+    if (!lock.tryLock(1000)) {
+        qWarning() << "Could not lock settings:" << path;
+        return;
+    }
+
+    QJsonObject object;
+    if (!readObject(path, object)) {
+        return;
+    }
+
+    object.insert(key, value);
+    const auto bytes = QJsonDocument(object).toJson();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        qWarning() << "Could not save settings:" << path << file.errorString();
+    }
+}
+}
+
+Config::Config(const QString & preferencesPath, const QString & statePath)
+    : preferencesPath_(preferencesPath)
+    , statePath_(statePath)
 {}
 
 void Config::setFont(const QFont & font)
 {
-    FontConfig::save(settings_, font);
+    writeValue(preferencesPath_, FONT, QJsonObject{
+        {FAMILY, font.family()},
+        {POINT_SIZE, font.pointSize()},
+        {STYLE, static_cast<int>(font.style())},
+        {WEIGHT, static_cast<int>(font.weight())},
+    });
 }
 
-QFont Config::font()
+QFont Config::font() const
 {
-    return FontConfig::load(settings_);
+    const auto saved = readValue(preferencesPath_, FONT).toObject();
+    QFont font;
+    if (!saved.isEmpty()) {
+        font.setFamily(saved.value(FAMILY).toString(font.family()));
+        font.setPointSize(saved.value(POINT_SIZE).toInt(font.pointSize()));
+        font.setStyle(static_cast<QFont::Style>(saved.value(STYLE).toInt(font.style())));
+        font.setWeight(static_cast<QFont::Weight>(saved.value(WEIGHT).toInt(font.weight())));
+    }
+    return font;
 }
 
 void Config::setWindowGeometry(const QByteArray & geometry)
 {
-    SettingsGroupGuard sgg(settings_, KEY_WINDOW_STATE);
-    settings_.setValue(KEY_GEOMETRY, geometry);
+    writeValue(statePath_, GEOMETRY, QString::fromLatin1(geometry.toBase64()));
 }
 
-QByteArray Config::windowGeometry()
+QByteArray Config::windowGeometry() const
 {
-    SettingsGroupGuard sgg(settings_, KEY_WINDOW_STATE);
-    return settings_.value(KEY_GEOMETRY).toByteArray();
+    return QByteArray::fromBase64(readValue(statePath_, GEOMETRY).toString().toLatin1());
 }
 
-QStringList Config::recentFiles()
+void Config::setRecentFiles(const QStringList & filenames)
 {
-    SettingsGroupGuard sgg(settings_, KEY_RECENT_FILES);
-
-    auto keys = settings_.childKeys();
-    if (keys.empty()) {
-        return QStringList();
+    QJsonArray records;
+    for (const auto & filename : filenames) {
+        records.append(QJsonObject{{"path", filename}});
     }
-
-    keys.sort();
-    QStringList list;
-    list.reserve(keys.size());
-
-    for (const auto & key : keys) {
-        list.push_back(settings_.value(key, EMPTY_STR).toString());
-    }
-
-    return list;
+    writeValue(statePath_, RECENT_DOCUMENTS, records);
 }
 
-int Config::lineHeight()
+QStringList Config::recentFiles() const
 {
-    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
-    return settings_.value(KEY_LINE_HEIGHT, 100).toInt();
+    const auto records = readValue(statePath_, RECENT_DOCUMENTS).toArray();
+    QStringList filenames;
+    for (const auto & record : records) {
+        const auto filename = record.toObject().value("path").toString();
+        if (!filename.isEmpty()) {
+            filenames.append(filename);
+        }
+    }
+    return filenames;
+}
+
+int Config::lineHeight() const
+{
+    return readValue(preferencesPath_, LINE_HEIGHT).toInt(100);
 }
 
 void Config::setLineHeight(int value)
 {
-    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
-    settings_.setValue(KEY_LINE_HEIGHT, value);
+    writeValue(preferencesPath_, LINE_HEIGHT, value);
 }
 
-bool Config::wordWrap()
+bool Config::wordWrap() const
 {
-    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
-    return settings_.value(KEY_WORD_WRAP, true).toBool();
+    return readValue(preferencesPath_, WORD_WRAP).toBool(true);
 }
 
 void Config::setWordWrap(bool enabled)
 {
-    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
-    settings_.setValue(KEY_WORD_WRAP, enabled);
+    writeValue(preferencesPath_, WORD_WRAP, enabled);
 }
 
-class LanguageName
+Config::Language Config::language() const
 {
-private:
-    struct Mapping
-    {
-        const Config::Language language;
-        const char * name;
-    };
-    static constexpr Mapping MAPPING[] = {
-        {Config::Language::System, "System"},
-        {Config::Language::English, "English"},
-        {Config::Language::SimplifiedChinese, "Simplified Chinese"},
-    };
-
-public:
-    static const char * toString(Config::Language language)
-    {
-        for (const Mapping & entry : MAPPING) {
-            if (entry.language == language) {
-                return entry.name;
-            }
-        }
-        return "";
+    const auto value = readValue(preferencesPath_, LANGUAGE).toString();
+    if (value == "en") {
+        return Language::English;
     }
-
-    static Config::Language toLanguage(const QString & name)
-    {
-        for (const Mapping & entry : MAPPING) {
-            if (name.compare(entry.name, Qt::CaseInsensitive) == 0) {
-                return entry.language;
-            }
-        }
-        return Config::Language::System;
+    if (value == "zh-CN") {
+        return Language::SimplifiedChinese;
     }
-};
-
-Config::Language Config::language()
-{
-    auto const value = settings_.value(KEY_LANGUAGE, EMPTY_STR).toString();
-    return LanguageName::toLanguage(value);
+    return Language::System;
 }
 
 void Config::setLanguage(Language language)
 {
-    auto const s = LanguageName::toString(language);
-    settings_.setValue(KEY_LANGUAGE, s);
+    QString value = "system";
+    if (language == Language::English) {
+        value = "en";
+    } else if (language == Language::SimplifiedChinese) {
+        value = "zh-CN";
+    }
+    writeValue(preferencesPath_, LANGUAGE, value);
 }
 
-Config::Theme Config::theme()
+Config::Theme Config::theme() const
 {
-    const auto theme = static_cast<Theme>(settings_.value(KEY_THEME).toInt());
-    switch (theme) {
-    case Theme::Light:
-    case Theme::Dark:
-        return theme;
-    default:
-        return Theme::System;
+    const auto value = readValue(preferencesPath_, THEME).toString();
+    if (value == "light") {
+        return Theme::Light;
     }
+    if (value == "dark") {
+        return Theme::Dark;
+    }
+    return Theme::System;
 }
 
 void Config::setTheme(Theme theme)
 {
-    settings_.setValue(KEY_THEME, static_cast<int>(theme));
+    QString value = "system";
+    if (theme == Theme::Light) {
+        value = "light";
+    } else if (theme == Theme::Dark) {
+        value = "dark";
+    }
+    writeValue(preferencesPath_, THEME, value);
 }

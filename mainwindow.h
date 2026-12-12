@@ -26,12 +26,7 @@ class MainWindow : public QMainWindow, public RecentList::IRecentFileSignalRecei
 public:
     using FileValidator = QString (*)(const QFile & file);
 
-    MainWindow(QWidget *parent = nullptr);
-    MainWindow(QSettings::Format format,
-               QSettings::Scope scope,
-               const QString & organization,
-               const QString & application,
-               QWidget *parent = nullptr);
+    explicit MainWindow(const Config & config, QWidget *parent = nullptr);
     ~MainWindow();
 
     void init();

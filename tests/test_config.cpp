@@ -1,28 +1,22 @@
 #include "config.h"
 
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <QUuid>
 
-namespace
+namespace {
+QJsonObject readJson(const QString & path)
 {
-QTemporaryDir & settingsRoot()
-{
-    static QTemporaryDir DIR;
-    return DIR;
-}
-
-void configureTestSettingsBackend()
-{
-    static bool CONFIGURED = false;
-    if (CONFIGURED) {
-        return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
     }
-
-    QVERIFY2(settingsRoot().isValid(), "Failed to create temporary settings directory");
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsRoot().path());
-    CONFIGURED = true;
+    return QJsonDocument::fromJson(file.readAll()).object();
 }
 }
 
@@ -31,85 +25,148 @@ class ConfigTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase();
-    void recentFiles_preserveOrderBeyondTen();
-    void lineHeight_defaultsAndPersists();
-    void windowGeometry_roundTrips();
-
-private:
-    static QString uniqueName(const char * suffix);
-    static void clearSettings(const QString & application);
+    void missingFiles_useDefaults();
+    void preferences_roundTripWithoutWritingLocalState();
+    void localState_roundTripsWithoutWritingPreferences();
+    void damagedFiles_arePreserved();
+    void windowsPaths_useApplicationDirectory();
 };
 
-QString ConfigTest::uniqueName(const char * suffix)
+void ConfigTest::missingFiles_useDefaults()
 {
-    return QString("TextViewerTests_%1_%2").arg(suffix).arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString preferences = root.filePath("roaming/preferences.json");
+    const QString state = root.filePath("local/state.json");
+    const Config config(preferences, state);
+
+    QCOMPARE(config.font(), QFont());
+    QCOMPARE(config.theme(), Config::Theme::System);
+    QCOMPARE(config.language(), Config::Language::System);
+    QCOMPARE(config.lineHeight(), 100);
+    QVERIFY(config.wordWrap());
+    QVERIFY(config.windowGeometry().isEmpty());
+    QVERIFY(config.recentFiles().isEmpty());
+    QVERIFY(!QFileInfo::exists(preferences));
+    QVERIFY(!QFileInfo::exists(state));
 }
 
-static Config testConfig(const QString & application)
+void ConfigTest::preferences_roundTripWithoutWritingLocalState()
 {
-    configureTestSettingsBackend();
-    return Config(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString preferences = root.filePath("roaming/preferences.json");
+    const QString state = root.filePath("local/state.json");
+    Config config(preferences, state);
+    Config other(preferences, state);
+
+    QFont font;
+    font.setFamily(QStringLiteral("\u5b8b\u4f53"));
+    font.setPointSize(16);
+    font.setWeight(QFont::Bold);
+    font.setStyle(QFont::StyleItalic);
+    config.setFont(font);
+    other.setTheme(Config::Theme::Dark);
+    config.setLanguage(Config::Language::SimplifiedChinese);
+    config.setLineHeight(135);
+    config.setWordWrap(false);
+
+    const Config reloaded(preferences, state);
+    QCOMPARE(reloaded.font().family(), font.family());
+    QCOMPARE(reloaded.font().pointSize(), font.pointSize());
+    QCOMPARE(reloaded.font().weight(), font.weight());
+    QCOMPARE(reloaded.font().style(), font.style());
+    QCOMPARE(reloaded.theme(), Config::Theme::Dark);
+    QCOMPARE(reloaded.language(), Config::Language::SimplifiedChinese);
+    QCOMPARE(reloaded.lineHeight(), 135);
+    QVERIFY(!reloaded.wordWrap());
+    const auto object = readJson(preferences);
+    QCOMPARE(object.value("theme").toString(), QString("dark"));
+    QCOMPARE(object.value("language").toString(), QString("zh-CN"));
+    QVERIFY(!object.contains("windowGeometry"));
+    QVERIFY(!object.contains("recentDocuments"));
+    QVERIFY(!QFileInfo::exists(state));
 }
 
-void ConfigTest::clearSettings(const QString & application)
+void ConfigTest::localState_roundTripsWithoutWritingPreferences()
 {
-    configureTestSettingsBackend();
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
-    settings.clear();
-    settings.sync();
-}
-
-void ConfigTest::initTestCase()
-{
-    configureTestSettingsBackend();
-}
-
-void ConfigTest::recentFiles_preserveOrderBeyondTen()
-{
-    QString const application = uniqueName("recent_files");
-    clearSettings(application);
-
-    Config config = testConfig(application);
-    QStringList expected;
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString preferences = root.filePath("roaming/preferences.json");
+    const QString state = root.filePath("local/state.json");
+    Config config(preferences, state);
+    const QByteArray geometry = QByteArray::fromHex("010203A0FF");
+    QStringList paths;
     for (int i = 1; i <= 12; ++i) {
-        expected.push_back(QString("file-%1.txt").arg(i));
+        paths.append(QStringLiteral("C:/\u6587\u6863/file-%1.txt").arg(i));
     }
 
-    config.setRecentFiles(expected.cbegin(), expected.cend());
+    config.setWindowGeometry(geometry);
+    config.setRecentFiles(paths);
 
-    QCOMPARE(config.recentFiles(), expected);
-    clearSettings(application);
+    const Config reloaded(preferences, state);
+    QCOMPARE(reloaded.windowGeometry(), geometry);
+    QCOMPARE(reloaded.recentFiles(), paths);
+    const auto object = readJson(state);
+    QCOMPARE(object.value("windowGeometry").toString(), QString::fromLatin1(geometry.toBase64()));
+    const auto records = object.value("recentDocuments").toArray();
+    QCOMPARE(records.size(), paths.size());
+    QCOMPARE(records.first().toObject(), QJsonObject({{"path", paths.first()}}));
+    QVERIFY(!object.contains("font"));
+    QVERIFY(!QFileInfo::exists(preferences));
+
+    config.setRecentFiles({});
+    const Config afterClear(preferences, state);
+    QVERIFY(afterClear.recentFiles().isEmpty());
+    QCOMPARE(afterClear.windowGeometry(), geometry);
+    const auto cleared = readJson(state).value("recentDocuments");
+    QVERIFY(cleared.isArray());
+    QVERIFY(cleared.toArray().isEmpty());
 }
 
-void ConfigTest::lineHeight_defaultsAndPersists()
+void ConfigTest::damagedFiles_arePreserved()
 {
-    QString const application = uniqueName("line_height");
-    clearSettings(application);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString preferences = root.filePath("preferences.json");
+    const QString state = root.filePath("state.json");
+    QFile invalid(preferences);
+    QVERIFY(invalid.open(QIODevice::WriteOnly));
+    const QByteArray malformed("{\"theme\":");
+    QCOMPARE(invalid.write(malformed), malformed.size());
+    invalid.close();
 
-    Config config = testConfig(application);
-    QCOMPARE(config.lineHeight(), 100);
-
-    config.setLineHeight(135);
-
-    Config reloaded = testConfig(application);
-    QCOMPARE(reloaded.lineHeight(), 135);
-    clearSettings(application);
+    Config config(preferences, state);
+    QCOMPARE(config.theme(), Config::Theme::System);
+    config.setTheme(Config::Theme::Dark);
+    config.setRecentFiles({"C:/example.txt"});
+    QCOMPARE(config.recentFiles(), QStringList{"C:/example.txt"});
+    QVERIFY(invalid.open(QIODevice::ReadOnly));
+    QCOMPARE(invalid.readAll(), malformed);
 }
 
-void ConfigTest::windowGeometry_roundTrips()
+void ConfigTest::windowsPaths_useApplicationDirectory()
 {
-    QString const application = uniqueName("window_geometry");
-    clearSettings(application);
+#ifdef Q_OS_WIN
+    const auto previousOrganization = QCoreApplication::organizationName();
+    const auto previousApplication = QCoreApplication::applicationName();
+    QCoreApplication::setOrganizationName("yinhaibo");
+    QCoreApplication::setApplicationName("text-viewer");
+    const auto roaming = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const auto local = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    const auto localRoot = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    QCoreApplication::setOrganizationName(previousOrganization);
+    QCoreApplication::setApplicationName(previousApplication);
 
-    Config config = testConfig(application);
-    QByteArray const expected = QByteArray::fromHex("010203A0FF");
-
-    config.setWindowGeometry(expected);
-
-    Config reloaded = testConfig(application);
-    QCOMPARE(reloaded.windowGeometry(), expected);
-    clearSettings(application);
+    const QString suffix = "/yinhaibo/text-viewer";
+    QVERIFY2(roaming.endsWith(suffix), qPrintable(roaming));
+    QCOMPARE(local, localRoot + suffix);
+    QVERIFY(roaming != local);
+    qInfo() << "Resolved roaming directory:" << roaming;
+    qInfo() << "Resolved local directory:" << local;
+#else
+    QSKIP("Windows path layout");
+#endif
 }
 
 QTEST_MAIN(ConfigTest)

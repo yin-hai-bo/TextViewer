@@ -1,89 +1,42 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#include <QChar>
+#include <QByteArray>
 #include <QFont>
-#include <QList>
-#include <QSettings>
-#include <QStringView>
-
-class SettingsGroupGuard
-{
-    QSettings & settings_;
-public:
-    SettingsGroupGuard(QSettings & settings, const char * prefix)
-        : settings_(settings)
-    {
-        settings_.beginGroup(prefix);
-    }
-    SettingsGroupGuard(const SettingsGroupGuard &);
-    SettingsGroupGuard & operator=(const SettingsGroupGuard &);
-    ~SettingsGroupGuard() { settings_.endGroup(); }
-};
+#include <QString>
+#include <QStringList>
 
 class Config
 {
-    static const char KEY_RECENT_FILES[];
 public:
-    enum class Language {
-        System,
-        English,
-        SimplifiedChinese,
-    };
+    enum class Language { System, English, SimplifiedChinese };
+    enum class Theme { System, Light, Dark };
 
-    enum class Theme { System = 0, Light = 1, Dark = 2 };
-
-public:
-    Config(const QString & organization = "YHB", const QString & application = "TextViewer");
-    Config(QSettings::Format format,
-           QSettings::Scope scope,
-           const QString & organization,
-           const QString & application);
+    Config(const QString & preferencesPath, const QString & statePath);
 
     void setFont(const QFont & font);
-    QFont font();
+    QFont font() const;
 
     void setWindowGeometry(const QByteArray & geometry);
-    QByteArray windowGeometry();
+    QByteArray windowGeometry() const;
 
-    template<typename It>
-    void setRecentFiles(It first, It last)
-    {
-        SettingsGroupGuard sgg(settings_, KEY_RECENT_FILES);
+    void setRecentFiles(const QStringList & filenames);
+    QStringList recentFiles() const;
 
-        auto keys = settings_.childKeys();
-        for (const auto & s : keys) {
-            settings_.remove(s);
-        }
-
-        int i = 1;
-        while (first != last) {
-            constexpr int RECENT_FILE_KEY_WIDTH = 3;
-            settings_.setValue(
-                QString("%1").arg(i, RECENT_FILE_KEY_WIDTH, 10, QChar('0')),
-                *first);
-            ++first;
-            ++i;
-        }
-    }
-
-    QStringList recentFiles();
-
-    int lineHeight();
+    int lineHeight() const;
     void setLineHeight(int value);
-    bool wordWrap();
+    bool wordWrap() const;
     void setWordWrap(bool enabled);
 
-    Language language();
-    void setLanguage(Language);
+    Language language() const;
+    void setLanguage(Language language);
 
-    Theme theme();
+    Theme theme() const;
     void setTheme(Theme theme);
 
 private:
-    QSettings settings_;
-
-
+    QString preferencesPath_;
+    QString statePath_;
 };
 
 #endif // CONFIG_H

@@ -72,18 +72,10 @@ static QRect centeredWindowRect(const QSize & size)
     return QRect(topLeft, boundedSize);
 }
 
-MainWindow::MainWindow(QWidget *parent)
-    : MainWindow(QSettings::NativeFormat, QSettings::UserScope, "YHB", "TextViewer", parent)
-{}
-
-MainWindow::MainWindow(QSettings::Format format,
-                       QSettings::Scope scope,
-                       const QString & organization,
-                       const QString & application,
-                       QWidget *parent)
+MainWindow::MainWindow(const Config & config, QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
-    , config_(format, scope, organization, application)
+    , config_(config)
 {
     ui->setupUi(this);
     setAcceptDrops(true);
@@ -616,7 +608,7 @@ void MainWindow::addFileToRecents(const QString & filename)
 
 void MainWindow::saveRecentFiles()
 {
-    config_.setRecentFiles(recentList_->cbegin(), recentList_->cend());
+    config_.setRecentFiles(QStringList(recentList_->cbegin(), recentList_->cend()));
     updateRecentFileActions();
 }
 
