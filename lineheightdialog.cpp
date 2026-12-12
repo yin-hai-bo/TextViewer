@@ -2,9 +2,11 @@
 
 #include "ui_lineheightdialog.h"
 
+#include <QtGlobal>
+
 static int validateValue(int value, const QSpinBox & spinBox)
 {
-    return std::max(spinBox.minimum(), std::min(spinBox.maximum(), value));
+    return qBound(spinBox.minimum(), value, spinBox.maximum());
 }
 
 LineHeightDialog::LineHeightDialog(QWidget * parent, Config & config)

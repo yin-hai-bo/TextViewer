@@ -7,9 +7,8 @@
 
 #include <QLabel>
 #include <QMainWindow>
+#include <QScopedPointer>
 #include <QTranslator>
-
-#include <memory>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -71,19 +70,19 @@ private slots:
     void onAutoScrollingChanged(bool onOff, Viewer::Direction dir);
 
 private:
-    std::unique_ptr<Ui::MainWindow> ui;
-    std::unique_ptr<QTranslator> translator_;
+    QScopedPointer<Ui::MainWindow> ui;
+    QScopedPointer<QTranslator> translator_;
 
-    std::array<QLabel *, 3> statusBarLabels_ = {};
+    QLabel * statusBarLabels_[3] = {};
 
     QString fileName_;
-    size_t fileSize_ = 0;
+    int fileSize_ = 0;
 
     bool autoScrolling_ = false;
     Viewer::Direction autoScrollDirection_ = Viewer::Direction::None;
 
     Config config_;
-    std::unique_ptr<RecentList> recentList_;
+    QScopedPointer<RecentList> recentList_;
 
     void initWindowState();
     void addDocumentJumpShortcut(const QKeySequence & shortcut, void (MainWindow::*jump)());

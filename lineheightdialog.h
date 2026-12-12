@@ -4,8 +4,7 @@
 #include "config.h"
 
 #include <QDialog>
-
-#include <memory>
+#include <QScopedPointer>
 
 namespace Ui {
 class LineHeightDialog;
@@ -22,7 +21,7 @@ public:
     int lineHeight() const;
 
 private:
-    std::unique_ptr<Ui::LineHeightDialog> ui;
+    QScopedPointer<Ui::LineHeightDialog> ui;
 };
 
 #endif // LINEHEIGHTDIALOG_H

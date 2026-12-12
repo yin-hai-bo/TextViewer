@@ -14,6 +14,7 @@
 #include <QMimeData>
 #include <QScreen>
 #include <QScrollBar>
+#include <QtGlobal>
 
 constexpr qint64 MAX_FILE_LENGTH = 1024L * 1024 * 80;
 constexpr int MAX_RECENT_FILES = 5;
@@ -54,8 +55,8 @@ static QRect centeredWindowRect(const QSize & size)
 {
     QRect const available = QGuiApplication::primaryScreen()->availableGeometry();
     QSize const boundedSize(
-        std::min(size.width(), available.width()),
-        std::min(size.height(), available.height()));
+        qMin(size.width(), available.width()),
+        qMin(size.height(), available.height()));
     QPoint const topLeft(
         available.center().x() - boundedSize.width() / 2,
         available.center().y() - boundedSize.height() / 2);
@@ -338,11 +339,11 @@ void MainWindow::initWindowState()
 
 void MainWindow::initStatusBar()
 {
-    assert(statusBarLabels_[0] == nullptr);
+    Q_ASSERT(statusBarLabels_[0] == nullptr);
 
     QStatusBar * const sb = ui->statusbar;
-    for (size_t i = 0; i < statusBarLabels_.size(); ++i) {
-        auto label = statusBarLabels_[i] = new QLabel(sb);
+    for (QLabel * & label : statusBarLabels_) {
+        label = new QLabel(sb);
         label->setAlignment(Qt::AlignmentFlag::AlignCenter);
         label->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         sb->addWidget(label);
@@ -364,23 +365,24 @@ void MainWindow::initRecentFilesMenu()
 void MainWindow::resetLanguage()
 {
     if (translator_) {
-        QApplication::removeTranslator(translator_.get());
+        QApplication::removeTranslator(translator_.data());
         translator_.reset();
     }
 }
 
 void MainWindow::changeLanguage(const QStringList & uiLanguages)
 {
-    std::unique_ptr<QTranslator> t = std::make_unique<QTranslator>();
+    auto * candidate = new QTranslator;
     for (const QString & locale : uiLanguages) {
         const QString resName = ":/i18n/TextViewer_" + QLocale(locale).name();
-        if (t->load(resName)) {
+        if (candidate->load(resName)) {
             resetLanguage();
-            translator_ = std::move(t);
-            QApplication::installTranslator(translator_.get());
+            translator_.reset(candidate);
+            QApplication::installTranslator(translator_.data());
             return;
         }
     }
+    delete candidate;
 }
 
 void MainWindow::setLanguage(Config::Language language)
@@ -400,7 +402,7 @@ void MainWindow::setLanguage(Config::Language language)
 
 void MainWindow::initLanguageMenu()
 {
-    std::array actions{
+    QAction * const actions[]{
         ui->actionLanguageSystem, ui->actionLanguageEnglish, ui->actionLanguageSimplifiedChinese};
 
     QActionGroup * group = new QActionGroup(this);
