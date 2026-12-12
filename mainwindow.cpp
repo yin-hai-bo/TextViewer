@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QFontDialog>
 #include <QMessageBox>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QScreen>
 #include "aboutbox.h"
 #include "lineheightdialog.h"
@@ -71,6 +73,8 @@ MainWindow::MainWindow(QSettings::Format format,
     , config_(format, scope, organization, application)
 {
     ui->setupUi(this);
+    setAcceptDrops(true);
+    ui->textBrowser->setAcceptDrops(false);
     for (QAction * action : findChildren<QAction *>()) {
         if (!action->shortcuts().isEmpty()) {
             action->installEventFilter(this);
@@ -91,6 +95,39 @@ MainWindow::MainWindow(QSettings::Format format,
 }
 
 MainWindow::~MainWindow() = default;
+
+static QString droppedFilePath(const QMimeData & data)
+{
+    const auto urls = data.urls();
+    if (urls.size() != 1 || !urls.front().isLocalFile()) {
+        return QString();
+    }
+
+    const QString path = urls.front().toLocalFile();
+    return QFileInfo(path).isFile() ? path : QString();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent * event)
+{
+    if (!droppedFilePath(*event->mimeData()).isEmpty()) {
+        event->acceptProposedAction();
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent * event)
+{
+    const QString path = droppedFilePath(*event->mimeData());
+    if (path.isEmpty()) {
+        return;
+    }
+
+    if (ui->textBrowser->isAutoScrollState()) {
+        ui->textBrowser->stopAutoScroll();
+    }
+    if (openFile(path)) {
+        event->acceptProposedAction();
+    }
+}
 
 bool MainWindow::eventFilter(QObject * watched, QEvent * event)
 {

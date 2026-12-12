@@ -1,11 +1,13 @@
 #include <QtTest>
 #include <QAction>
 #include <QDir>
+#include <QDragEnterEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMenu>
+#include <QMimeData>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -175,6 +177,7 @@ private slots:
     void closeEvent_persistsWindowGeometry();
     void shortcut_stopsAutoScrollBeforeTriggeringAction();
     void fileMenuShortcut_stopsAutoScrollWhenMenuOpens();
+    void dropLocalFile_opensDocument();
 };
 
 void MainWindowTest::shortcut_stopsAutoScrollBeforeTriggeringAction()
@@ -238,6 +241,31 @@ void MainWindowTest::fileMenuShortcut_stopsAutoScrollWhenMenuOpens()
     QTRY_VERIFY(fileMenu->isVisible());
     QVERIFY(!viewer->isAutoScrollState());
     fileMenu->close();
+}
+
+void MainWindowTest::dropLocalFile_opensDocument()
+{
+    QString const path = createTestFile("drop", "dropped text");
+    QVERIFY(!path.isEmpty());
+
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("drop"));
+    window.init();
+    QVERIFY(window.acceptDrops());
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+    QVERIFY(!viewer->viewport()->acceptDrops());
+
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(path)});
+    QPoint const pos = window.rect().center();
+    QDragEnterEvent enter(pos, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    QVERIFY(enter.isAccepted());
+
+    QDropEvent drop(pos, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(viewer->toPlainText(), QString("dropped text"));
 }
 
 void MainWindowTest::initTestCase()
