@@ -90,9 +90,17 @@
     <addaction name="separator"/>
     <addaction name="actionWordWrap"/>
    </widget>
+   <widget class="QMenu" name="menu_Search">
+    <property name="title">
+     <string>&amp;Search</string>
+    </property>
+    <addaction name="actionFind"/>
+    <addaction name="actionFindNext"/>
+    <addaction name="actionFindPrevious"/>
+   </widget>
    <widget class="QMenu" name="menu_Encoding">
     <property name="title">
-     <string>Encoding</string>
+     <string>&amp;Encoding</string>
     </property>
     <addaction name="actionEncodingAuto"/>
     <addaction name="actionEncodingUtf8"/>
@@ -110,6 +118,7 @@
    </widget>
    <addaction name="menu_File"/>
    <addaction name="menu_View"/>
+   <addaction name="menu_Search"/>
    <addaction name="menu_Encoding"/>
    <addaction name="menu_Help"/>
   </widget>
@@ -145,6 +154,30 @@
     <string>Ctrl+O</string>
    </property>
   </action>
+  <action name="actionFind">
+   <property name="text">
+    <string>&amp;Find...</string>
+   </property>
+   <property name="shortcut">
+    <string notr="true">Ctrl+F</string>
+   </property>
+  </action>
+  <action name="actionFindNext">
+   <property name="text">
+    <string>Find Next</string>
+   </property>
+   <property name="shortcut">
+    <string notr="true">F3</string>
+   </property>
+  </action>
+  <action name="actionFindPrevious">
+   <property name="text">
+    <string>Find Previous</string>
+   </property>
+   <property name="shortcut">
+    <string notr="true">Shift+F3</string>
+   </property>
+  </action>
   <action name="actionEncodingAuto">
    <property name="text">
     <string>Automatic Detection</string>
@@ -177,7 +210,7 @@
   </action>
   <action name="actionEncodingAnsi">
    <property name="text">
-    <string>ANSI (system code page)</string>
+    <string notr="true">ANSI</string>
    </property>
   </action>
   <action name="actionRemoveRecentFile">

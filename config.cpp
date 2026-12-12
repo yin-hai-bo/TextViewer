@@ -10,6 +10,8 @@
 #include <QLockFile>
 #include <QSaveFile>
 
+#include <optional>
+
 namespace {
 constexpr char FONT[] = "font";
 constexpr char FAMILY[] = "family";
@@ -22,6 +24,43 @@ constexpr char LINE_HEIGHT[] = "lineHeight";
 constexpr char WORD_WRAP[] = "wordWrap";
 constexpr char LANGUAGE[] = "language";
 constexpr char THEME[] = "theme";
+constexpr char STATE_KEY[] = "TextViewer recent documents";
+constexpr char STATE_MARKER[] = "TV1:";
+
+void xorStateBytes(QByteArray & bytes)
+{
+    constexpr auto KEY_SIZE = sizeof(STATE_KEY) - 1;
+    std::size_t index = 0;
+    for (char & byte : bytes) {
+        byte ^= STATE_KEY[index++ % KEY_SIZE];
+    }
+}
+
+QString encryptStateText(const QString & text)
+{
+    QByteArray bytes = STATE_MARKER;
+    bytes += text.toUtf8();
+    xorStateBytes(bytes);
+    return QString::fromLatin1(bytes.toBase64());
+}
+
+std::optional<QString> decryptStateText(const QJsonValue & value)
+{
+    const auto encoded = value.toString().toLatin1();
+    auto bytes = QByteArray::fromBase64(encoded);
+    if (bytes.toBase64() != encoded) {
+        return std::nullopt;
+    }
+    xorStateBytes(bytes);
+    if (!bytes.startsWith(STATE_MARKER)) {
+        return std::nullopt;
+    }
+    const auto text = QString::fromUtf8(bytes.constData(), bytes.size());
+    if (text.toUtf8() != bytes) {
+        return std::nullopt;
+    }
+    return text.mid(sizeof(STATE_MARKER) - 1);
+}
 
 bool readObject(const QString & path, QJsonObject & object)
 {
@@ -128,14 +167,14 @@ void Config::setRecentDocuments(const QList<RecentDocument> & documents)
 {
     QJsonArray records;
     for (const auto & document : documents) {
-        QJsonObject record{{"path", document.path}};
+        QJsonObject record{{"path", encryptStateText(document.path)}};
         const auto & anchor = document.anchor;
         if (anchor.position >= 0) {
             record.insert("anchor", QJsonObject{
                 {"position", anchor.position},
                 {"encoding", anchor.encoding},
-                {"before", anchor.before},
-                {"after", anchor.after},
+                {"before", encryptStateText(anchor.before)},
+                {"after", encryptStateText(anchor.after)},
             });
         }
         records.append(record);
@@ -149,16 +188,21 @@ QList<RecentDocument> Config::recentDocuments() const
     QList<RecentDocument> documents;
     for (const auto & entry : records) {
         const auto record = entry.toObject();
-        const QString path = record.value("path").toString();
-        if (!path.isEmpty()) {
-            const auto anchor = record.value("anchor").toObject();
-            documents.append({path, {
-                anchor.value("position").toInt(-1),
-                anchor.value("encoding").toString(),
-                anchor.value("before").toString(),
-                anchor.value("after").toString(),
-            }});
+        const auto path = decryptStateText(record.value("path"));
+        if (!path || path->isEmpty()) {
+            continue;
         }
+        RecentDocument document{*path};
+        const auto anchor = record.value("anchor").toObject();
+        const int position = anchor.value("position").toInt(-1);
+        if (position >= 0) {
+            const auto before = decryptStateText(anchor.value("before"));
+            const auto after = decryptStateText(anchor.value("after"));
+            if (before && after) {
+                document.anchor = {position, anchor.value("encoding").toString(), *before, *after};
+            }
+        }
+        documents.append(document);
     }
     return documents;
 }

@@ -40,6 +40,34 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>&amp;Search</source>
+        <translation>查找(&amp;S)</translation>
+    </message>
+    <message>
+        <source>&amp;Find...</source>
+        <translation>查找(&amp;F)...</translation>
+    </message>
+    <message>
+        <source>Find Next</source>
+        <translation>查找下一个</translation>
+    </message>
+    <message>
+        <source>Find Previous</source>
+        <translation>查找上一个</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>查找</translation>
+    </message>
+    <message>
+        <source>Find what:</source>
+        <translation>查找内容：</translation>
+    </message>
+    <message>
+        <source>No matches found.</source>
+        <translation>未找到匹配项。</translation>
+    </message>
+    <message>
         <source>Remove Recent File...</source>
         <translation>移除最近文件记录…</translation>
     </message>
@@ -56,16 +84,12 @@
         <translation>最近打开的文件：</translation>
     </message>
     <message>
-        <source>Encoding</source>
-        <translation>编码</translation>
+        <source>&amp;Encoding</source>
+        <translation>编码(&amp;E)</translation>
     </message>
     <message>
         <source>Automatic Detection</source>
         <translation>自动检测</translation>
-    </message>
-    <message>
-        <source>ANSI (system code page)</source>
-        <translation>ANSI（系统代码页）</translation>
     </message>
     <message>
         <source>Could not read the file using %1.</source>

@@ -51,6 +51,9 @@ private slots:
     void on_menu_Encoding_triggered(QAction * action);
 
     void on_actionClose_triggered();
+    void on_actionFind_triggered();
+    void on_actionFindNext_triggered();
+    void on_actionFindPrevious_triggered();
 
     void on_actionFont_triggered();
 
@@ -79,7 +82,9 @@ private:
     QString fileName_;
     QByteArray fileEncoding_;
     QString effectiveEncoding_;
+    QString searchText_;
     int fileSize_ = 0;
+    bool openDialogShown_ = false;
 
     bool autoScrolling_ = false;
     Viewer::Direction autoScrollDirection_ = Viewer::Direction::None;
@@ -97,6 +102,7 @@ private:
     void updateRecentFileActions();
     void initEncodingMenu();
     void updateEncodingMenu();
+    void findText(QTextDocument::FindFlags flags, bool prompt = false);
     void initLanguageMenu();
     void setLanguage(Config::Language language);
     void initThemeMenu();

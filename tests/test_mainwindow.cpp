@@ -6,22 +6,43 @@
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPalette>
 #include <QScrollBar>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <QUuid>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 namespace
 {
+bool hasCloseOnlyTitleBar(QInputDialog & dialog)
+{
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+        const auto handle = reinterpret_cast<HWND>(dialog.winId());
+        const auto style = GetWindowLongPtr(handle, GWL_STYLE);
+        return (style & WS_SYSMENU) && !(style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX));
+    }
+#endif
+    const auto flags = dialog.windowFlags();
+    return flags.testFlag(Qt::WindowCloseButtonHint) && !(flags & Qt::WindowMinMaxButtonsHint);
+}
+
 QTemporaryDir & settingsRoot()
 {
     static QTemporaryDir DIR;
@@ -173,6 +194,7 @@ private slots:
     void encodingMenu_reloadsText_data();
     void encodingMenu_reloadsText();
     void encodingMenu_preservesDocumentOnInvalidInput();
+    void openDialog_startsInDocuments();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -189,7 +211,63 @@ private slots:
     void fileMenuShortcut_stopsAutoScrollWhenMenuOpens();
     void dropLocalFile_opensDocument();
     void documentJumpShortcuts_reachBothEnds();
+    void searchShortcuts_findInBothDirections();
 };
+
+void MainWindowTest::searchShortcuts_findInBothDirections()
+{
+    const QString path = createTestFile("search", "alpha beta ALPHA");
+    QVERIFY(!path.isEmpty());
+
+    MainWindow window(testConfig(uniqueName("search")));
+    window.init();
+    auto * menu = window.findChild<QMenu *>("menu_Search");
+    QVERIFY(menu != nullptr);
+    QVERIFY(window.menuBar()->actions().contains(menu->menuAction()));
+    QCOMPARE(menu->actions().size(), 3);
+    QVERIFY(!menu->isEnabled());
+
+    QVERIFY(window.openFileForTesting(path));
+    QVERIFY(menu->isEnabled());
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+
+    auto * encodingMenu = window.findChild<QMenu *>("menu_Encoding");
+    QVERIFY(encodingMenu != nullptr);
+    QTest::keyClick(viewer, Qt::Key_S, Qt::AltModifier);
+    QTRY_VERIFY(menu->isVisible());
+    QTest::keyClick(menu, Qt::Key_Escape);
+    QTest::keyClick(viewer, Qt::Key_E, Qt::AltModifier);
+    QTRY_VERIFY(encodingMenu->isVisible());
+    QTest::keyClick(encodingMenu, Qt::Key_Escape);
+
+    bool closeOnlyTitleBar = false;
+    QTimer::singleShot(0, [&closeOnlyTitleBar] {
+        auto * dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+        if (dialog != nullptr) {
+            closeOnlyTitleBar = hasCloseOnlyTitleBar(*dialog);
+            dialog->setTextValue("alpha");
+            dialog->accept();
+            QCOMPARE(dialog->layout()->contentsMargins(), QMargins(20, 20, 20, 20));
+            QCOMPARE(dialog->layout()->spacing(), 12);
+        }
+    });
+    QTest::keyClick(viewer, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(closeOnlyTitleBar);
+    QCOMPARE(viewer->textCursor().selectedText(), QString("alpha"));
+
+    QTest::keyClick(viewer, Qt::Key_F3);
+    QCOMPARE(viewer->textCursor().selectedText(), QString("ALPHA"));
+    QTest::keyClick(viewer, Qt::Key_F3);
+    QCOMPARE(viewer->textCursor().selectedText(), QString("alpha"));
+    QTest::keyClick(viewer, Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(viewer->textCursor().selectedText(), QString("ALPHA"));
+    QTest::keyClick(viewer, Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(viewer->textCursor().selectedText(), QString("alpha"));
+}
 
 void MainWindowTest::shortcut_stopsAutoScrollBeforeTriggeringAction()
 {
@@ -591,6 +669,32 @@ void MainWindowTest::init_selectsSystemLanguageByDefault()
     QVERIFY(!chineseAction->isChecked());
 }
 
+void MainWindowTest::openDialog_startsInDocuments()
+{
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (!QFileInfo(documents).isDir()) {
+        QSKIP("Documents directory does not exist");
+    }
+    MainWindow window(testConfig(uniqueName("openDialog")));
+    window.init();
+    auto * action = window.findChild<QAction *>("actionOpen");
+    QVERIFY(action);
+
+    const auto attribute = Qt::AA_DontUseNativeDialogs;
+    const bool wasSet = QCoreApplication::testAttribute(attribute);
+    QCoreApplication::setAttribute(attribute);
+    QString directory;
+    QTimer::singleShot(0, &window, [&] {
+        if (auto * dialog = window.findChild<QFileDialog *>()) {
+            directory = dialog->directory().absolutePath();
+            dialog->reject();
+        }
+    });
+    action->trigger();
+    QCoreApplication::setAttribute(attribute, wasSet);
+    QCOMPARE(directory, QDir(documents).absolutePath());
+}
+
 void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()
 {
     QString const path = createTestFile("sample", "hello\nworld");
@@ -791,13 +895,18 @@ void MainWindowTest::recentFiles_canRemoveAndClearHistory()
     QVERIFY(clear->isEnabled());
     QCOMPARE(recentFileActions(*menu).size(), 2);
 
-    QTimer::singleShot(0, [&currentPath] {
+    bool closeOnlyTitleBar = false;
+    QTimer::singleShot(0, [&currentPath, &closeOnlyTitleBar] {
         auto * dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
         QVERIFY(dialog != nullptr);
+        closeOnlyTitleBar = hasCloseOnlyTitleBar(*dialog);
         dialog->setTextValue(currentPath);
         dialog->accept();
+        QCOMPARE(dialog->layout()->contentsMargins(), QMargins(20, 20, 20, 20));
+        QCOMPARE(dialog->layout()->spacing(), 12);
     });
     remove->trigger();
+    QVERIFY(closeOnlyTitleBar);
     QCOMPARE(recentFileActions(*menu).size(), 1);
     QCOMPARE(recentPaths(testConfig(application)), QStringList{firstPath});
     QCOMPARE(viewer->toPlainText(), QString("current document"));

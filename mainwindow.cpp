@@ -11,10 +11,12 @@
 #include <QFileDialog>
 #include <QFontDialog>
 #include <QInputDialog>
+#include <QLayout>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScreen>
 #include <QScrollBar>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QTextStream>
 #include <QtGlobal>
@@ -27,8 +29,21 @@
 
 constexpr qint64 MAX_FILE_LENGTH = 1024L * 1024 * 80;
 constexpr int MAX_RECENT_FILES = 5;
+constexpr Qt::WindowFlags INPUT_DIALOG_FLAGS = Qt::Dialog | Qt::CustomizeWindowHint
+    | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint
+    | Qt::MSWindowsFixedSizeDialogHint;
 
 static QString s_windowTitle;
+
+static void setInputDialogSpacing(QInputDialog & dialog)
+{
+    constexpr int MARGIN = 20;
+    constexpr int SPACING = 12;
+    // QInputDialog creates its layout when first asked for its size hint.
+    dialog.sizeHint();
+    dialog.layout()->setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN);
+    dialog.layout()->setSpacing(SPACING);
+}
 
 enum StatusBarLabel {
     DOCUMENT_LENGTH,
@@ -213,10 +228,13 @@ void MainWindow::on_actionExit_triggered()
 
 void MainWindow::on_actionOpen_triggered()
 {
+    const QString directory = openDialogShown_
+        ? QString() : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    openDialogShown_ = true;
     const QString filename = QFileDialog::getOpenFileName(
         this,
         tr("Open a text file to view"),
-        QString(),
+        directory,
         tr("Text files (*.txt);;All files (*)"),
         nullptr);
     if (!filename.isEmpty()) {
@@ -367,6 +385,7 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
         this->setWindowTitle(
             QString("%1 - [%2]").arg(s_windowTitle).arg(QFileInfo(filename).fileName()));
         ui->actionClose->setEnabled(true);
+        ui->menu_Search->setEnabled(true);
         ui->menu_Encoding->setEnabled(true);
 
         this->fileName_ = path;
@@ -452,6 +471,7 @@ void MainWindow::on_actionClose_triggered()
 
     this->setWindowTitle(s_windowTitle);
     ui->actionClose->setEnabled(false);
+    ui->menu_Search->setEnabled(false);
     ui->menu_Encoding->setEnabled(false);
 
     fileName_.clear();
@@ -460,6 +480,56 @@ void MainWindow::on_actionClose_triggered()
     updateEncodingMenu();
     fileSize_ = 0;
     refreshStatusBar();
+}
+
+void MainWindow::on_actionFind_triggered()
+{
+    findText({}, true);
+}
+
+void MainWindow::on_actionFindNext_triggered()
+{
+    findText({});
+}
+
+void MainWindow::on_actionFindPrevious_triggered()
+{
+    findText(QTextDocument::FindBackward);
+}
+
+void MainWindow::findText(QTextDocument::FindFlags flags, bool prompt)
+{
+    Viewer * const viewer = ui->textBrowser;
+    if (!isFileOpened()) {
+        return;
+    }
+    if (prompt || searchText_.isEmpty()) {
+        QInputDialog dialog(this, INPUT_DIALOG_FLAGS);
+        dialog.setWindowTitle(tr("Find"));
+        dialog.setLabelText(tr("Find what:"));
+        dialog.setTextValue(searchText_);
+        setInputDialogSpacing(dialog);
+        if (dialog.exec() != QDialog::Accepted || dialog.textValue().isEmpty()) {
+            return;
+        }
+        searchText_ = dialog.textValue();
+    }
+
+    const QTextDocument * document = viewer->document();
+    const QTextCursor cursor = viewer->textCursor();
+    const bool backward = flags.testFlag(QTextDocument::FindBackward);
+    const int start = backward ? cursor.selectionStart() : cursor.selectionEnd();
+    QTextCursor match = document->find(searchText_, start, flags);
+    if (match.isNull()) {
+        const int boundary = backward ? document->characterCount() - 1 : 0;
+        match = document->find(searchText_, boundary, flags);
+    }
+    if (match.isNull()) {
+        QMessageBox::information(this, tr("Find"), tr("No matches found."));
+        return;
+    }
+    viewer->setTextCursor(match);
+    viewer->ensureCursorVisible();
 }
 
 void MainWindow::initWindowState()
@@ -656,11 +726,17 @@ void MainWindow::saveRecentFiles()
 void MainWindow::on_actionRemoveRecentFile_triggered()
 {
     const QStringList filenames = recentList_->paths();
-    bool accepted = false;
-    const QString selected = QInputDialog::getItem(
-        this, tr("Remove Recent File"), tr("Recent file:"), filenames, 0, false, &accepted);
-    const int index = filenames.indexOf(selected);
-    if (accepted && index >= 0) {
+    QInputDialog dialog(this, INPUT_DIALOG_FLAGS);
+    dialog.setWindowTitle(tr("Remove Recent File"));
+    dialog.setLabelText(tr("Recent file:"));
+    dialog.setComboBoxItems(filenames);
+    dialog.setTextValue(filenames.value(0));
+    setInputDialogSpacing(dialog);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const int index = filenames.indexOf(dialog.textValue());
+    if (index >= 0) {
         recentList_->erase(index);
         saveRecentFiles();
     }

@@ -20,6 +20,14 @@ QJsonObject readJson(const QString & path)
     }
     return QJsonDocument::fromJson(file.readAll()).object();
 }
+
+bool isBase64Ciphertext(const QJsonValue & value, const QString & plaintext)
+{
+    const auto encoded = value.toString().toLatin1();
+    const auto decoded = QByteArray::fromBase64(encoded);
+    return !decoded.isEmpty() && decoded.toBase64() == encoded
+        && value.toString() != plaintext && decoded != plaintext.toUtf8();
+}
 }
 
 class ConfigTest : public QObject
@@ -30,6 +38,7 @@ private slots:
     void missingFiles_useDefaults();
     void preferences_roundTripWithoutWritingLocalState();
     void localState_roundTripsWithoutWritingPreferences();
+    void recentDocuments_skipsLegacyAndDamagedData();
     void readingAnchor_survivesProcessRestart();
     void damagedFiles_arePreserved();
     void windowsPaths_useApplicationDirectory();
@@ -109,7 +118,9 @@ void ConfigTest::localState_roundTripsWithoutWritingPreferences()
     for (const auto & path : paths) {
         documents.append({path});
     }
-    documents[1].anchor = {42, "UTF-8", "before", "after"};
+    const auto before = QStringLiteral("\u9605\u8bfb\U0001f4d6");
+    documents[1].anchor = {42, "UTF-8", before, "after"};
+    documents[2].anchor = {0, "UTF-8", {}, "beginning"};
     config.setRecentDocuments(documents);
 
     const Config reloaded(preferences, state);
@@ -122,13 +133,23 @@ void ConfigTest::localState_roundTripsWithoutWritingPreferences()
     QCOMPARE(restored.at(0).anchor.position, -1);
     QCOMPARE(restored.at(1).anchor.position, 42);
     QCOMPARE(restored.at(1).anchor.encoding, QString("UTF-8"));
-    QCOMPARE(restored.at(1).anchor.before, QString("before"));
+    QCOMPARE(restored.at(1).anchor.before, before);
     QCOMPARE(restored.at(1).anchor.after, QString("after"));
+    QCOMPARE(restored.at(2).anchor.position, 0);
+    QVERIFY(restored.at(2).anchor.before.isEmpty());
+    QCOMPARE(restored.at(2).anchor.after, QString("beginning"));
     const auto object = readJson(state);
     QCOMPARE(object.value("windowGeometry").toString(), QString::fromLatin1(geometry.toBase64()));
     const auto records = object.value("recentDocuments").toArray();
     QCOMPARE(records.size(), paths.size());
-    QCOMPARE(records.first().toObject(), QJsonObject({{"path", paths.first()}}));
+    const auto first = records.first().toObject();
+    QVERIFY(isBase64Ciphertext(first.value("path"), paths.first()));
+    QVERIFY(!first.contains("anchor"));
+    const auto anchor = records.at(1).toObject().value("anchor").toObject();
+    QCOMPARE(anchor.value("position").toInt(-1), 42);
+    QCOMPARE(anchor.value("encoding").toString(), QString("UTF-8"));
+    QVERIFY(isBase64Ciphertext(anchor.value("before"), before));
+    QVERIFY(isBase64Ciphertext(anchor.value("after"), QString("after")));
     QVERIFY(!object.contains("font"));
     QVERIFY(!QFileInfo::exists(preferences));
 
@@ -139,6 +160,43 @@ void ConfigTest::localState_roundTripsWithoutWritingPreferences()
     const auto cleared = readJson(state).value("recentDocuments");
     QVERIFY(cleared.isArray());
     QVERIFY(cleared.toArray().isEmpty());
+}
+
+void ConfigTest::recentDocuments_skipsLegacyAndDamagedData()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString state = root.filePath("state.json");
+    Config config(root.filePath("preferences.json"), state);
+    config.setRecentDocuments({
+        {"C:/bad-path.txt"},
+        {"C:/bad-anchor.txt", {10, "UTF-8", "before", "after"}},
+        {"C:/valid.txt", {20, "UTF-8", "before", "after"}},
+    });
+
+    auto object = readJson(state);
+    auto records = object.value("recentDocuments").toArray();
+    records[0] = QJsonObject{{"path", "!!!!"}};
+    auto damaged = records.at(1).toObject();
+    auto anchor = damaged.value("anchor").toObject();
+    anchor.insert("after", "YmFk");
+    damaged.insert("anchor", anchor);
+    records[1] = damaged;
+    records.append(QJsonObject{{"path", "C:/legacy.txt"}});
+    records.append(QJsonObject{{"path", "book"}});
+    object.insert("recentDocuments", records);
+    const auto json = QJsonDocument(object).toJson();
+    QFile file(state);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(json), json.size());
+    file.close();
+
+    const auto restored = config.recentDocuments();
+    QCOMPARE(restored.size(), 2);
+    QCOMPARE(restored.at(0).path, QString("C:/bad-anchor.txt"));
+    QCOMPARE(restored.at(0).anchor.position, -1);
+    QCOMPARE(restored.at(1).path, QString("C:/valid.txt"));
+    QCOMPARE(restored.at(1).anchor.position, 20);
 }
 
 void ConfigTest::readingAnchor_survivesProcessRestart()
