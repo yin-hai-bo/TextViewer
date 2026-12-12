@@ -71,6 +71,8 @@ public:
 
     int lineHeight();
     void setLineHeight(int value);
+    bool wordWrap();
+    void setWordWrap(bool enabled);
 
     Language language();
     void setLanguage(Language);

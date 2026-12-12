@@ -356,6 +356,9 @@ void MainWindow::initTextBrowser()
 {
     Viewer * const v = ui->textBrowser;
     v->setFont(config_.font());
+    const bool wrap = config_.wordWrap();
+    ui->actionWordWrap->setChecked(wrap);
+    v->setLineWrapMode(wrap ? QTextEdit::WidgetWidth : QTextEdit::NoWrap);
     connect(v, &Viewer::autoScrollStateChangeSignal, this, &MainWindow::onAutoScrollingChanged);
 }
 
@@ -530,6 +533,12 @@ void MainWindow::on_actionLineHeight_triggered()
         this->config_.setLineHeight(value);
         setTextBrowserLineHeight(ui->textBrowser, value);
     }
+}
+
+void MainWindow::on_actionWordWrap_triggered(bool enabled)
+{
+    config_.setWordWrap(enabled);
+    ui->textBrowser->setLineWrapMode(enabled ? QTextEdit::WidgetWidth : QTextEdit::NoWrap);
 }
 
 void MainWindow::onActionLanguageTriggered()

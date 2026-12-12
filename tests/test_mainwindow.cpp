@@ -172,6 +172,7 @@ private slots:
     void init_startsWithClosedDocumentState();
     void init_selectsSystemLanguageByDefault();
     void themeMenu_remembersSelection();
+    void wordWrapMenu_updatesViewerAndRemembersSelection();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -396,6 +397,43 @@ void MainWindowTest::themeMenu_remembersSelection()
 #else
     QVERIFY(!menu->menuAction()->isVisible());
 #endif
+}
+
+void MainWindowTest::wordWrapMenu_updatesViewerAndRemembersSelection()
+{
+    const QString application = uniqueName("word_wrap");
+    const QString path = createTestFile("word_wrap", QString(2000, 'x'));
+    QVERIFY(!path.isEmpty());
+
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+    window.show();
+    QVERIFY(window.openFileForTesting(path));
+
+    auto * action = window.findChild<QAction *>("actionWordWrap");
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(action && viewer);
+    QVERIFY(action->isChecked());
+    QCOMPARE(viewer->lineWrapMode(), QTextEdit::WidgetWidth);
+    QTRY_COMPARE(viewer->horizontalScrollBar()->maximum(), 0);
+
+    action->trigger();
+    QVERIFY(!action->isChecked());
+    QCOMPARE(viewer->lineWrapMode(), QTextEdit::NoWrap);
+    QTRY_VERIFY(viewer->horizontalScrollBar()->maximum() > 0);
+
+    MainWindow reopened(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    reopened.init();
+    auto * restoredAction = reopened.findChild<QAction *>("actionWordWrap");
+    auto * restoredViewer = reopened.findChild<Viewer *>("textBrowser");
+    QVERIFY(restoredAction && restoredViewer);
+    QVERIFY(!restoredAction->isChecked());
+    QCOMPARE(restoredViewer->lineWrapMode(), QTextEdit::NoWrap);
+
+    restoredAction->trigger();
+    QVERIFY(restoredAction->isChecked());
+    QCOMPARE(restoredViewer->lineWrapMode(), QTextEdit::WidgetWidth);
+    QVERIFY(testConfig(application).wordWrap());
 }
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()

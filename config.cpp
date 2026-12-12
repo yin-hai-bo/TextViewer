@@ -13,6 +13,7 @@ static const char KEY_GEOMETRY[] = "geometry";
 
 static const char GROUP_VIEW[] = "view";
 static const char KEY_LINE_HEIGHT[] = "lineHeight";
+static const char KEY_WORD_WRAP[] = "wordWrap";
 
 const char Config::KEY_RECENT_FILES[] = "recentFiles";
 
@@ -108,6 +109,18 @@ void Config::setLineHeight(int value)
 {
     SettingsGroupGuard sgg(settings_, GROUP_VIEW);
     settings_.setValue(KEY_LINE_HEIGHT, value);
+}
+
+bool Config::wordWrap()
+{
+    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
+    return settings_.value(KEY_WORD_WRAP, true).toBool();
+}
+
+void Config::setWordWrap(bool enabled)
+{
+    SettingsGroupGuard sgg(settings_, GROUP_VIEW);
+    settings_.setValue(KEY_WORD_WRAP, enabled);
 }
 
 class LanguageName

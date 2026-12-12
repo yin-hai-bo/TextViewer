@@ -64,6 +64,7 @@ private slots:
     void on_actionAbout_triggered();
 
     void on_actionLineHeight_triggered();
+    void on_actionWordWrap_triggered(bool enabled);
 
     void onActionLanguageTriggered();
 

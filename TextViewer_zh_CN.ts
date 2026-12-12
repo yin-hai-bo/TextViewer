@@ -40,6 +40,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Word Wrap</source>
+        <translation>自动换行</translation>
+    </message>
+    <message>
         <source>Theme</source>
         <translation>主题</translation>
     </message>

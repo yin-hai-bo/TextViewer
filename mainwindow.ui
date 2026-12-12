@@ -84,6 +84,8 @@
     <addaction name="separator"/>
     <addaction name="menu_Language"/>
     <addaction name="menu_Theme"/>
+    <addaction name="separator"/>
+    <addaction name="actionWordWrap"/>
    </widget>
    <widget class="QMenu" name="menu_Help">
     <property name="title">
@@ -207,6 +209,14 @@
    </property>
    <property name="toolTip">
     <string>Setting the line height</string>
+   </property>
+  </action>
+  <action name="actionWordWrap">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Word Wrap</string>
    </property>
   </action>
   <action name="actionLanguageEnglish">
