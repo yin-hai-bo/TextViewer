@@ -39,6 +39,7 @@ public:
     void onActionRecentFile(int index, const QString & filename) override;
 
 protected:
+    bool eventFilter(QObject * watched, QEvent * event) override;
     void changeEvent(QEvent * event) override;
     void closeEvent(QCloseEvent * event) override;
 

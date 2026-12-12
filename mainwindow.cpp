@@ -71,6 +71,18 @@ MainWindow::MainWindow(QSettings::Format format,
     , config_(format, scope, organization, application)
 {
     ui->setupUi(this);
+    for (QAction * action : findChildren<QAction *>()) {
+        if (!action->shortcuts().isEmpty()) {
+            action->installEventFilter(this);
+        }
+    }
+    for (QMenu * menu : ui->menubar->findChildren<QMenu *>()) {
+        connect(menu, &QMenu::aboutToShow, this, [this] {
+            if (ui->textBrowser->isAutoScrollState()) {
+                ui->textBrowser->stopAutoScroll();
+            }
+        });
+    }
     recentList_.reset(new RecentList(
         MAX_RECENT_FILES,
         *this,
@@ -79,6 +91,14 @@ MainWindow::MainWindow(QSettings::Format format,
 }
 
 MainWindow::~MainWindow() = default;
+
+bool MainWindow::eventFilter(QObject * watched, QEvent * event)
+{
+    if (event->type() == QEvent::Shortcut && ui->textBrowser->isAutoScrollState()) {
+        ui->textBrowser->stopAutoScroll();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
 
 QString MainWindow::validateFile(const QFile & file)
 {

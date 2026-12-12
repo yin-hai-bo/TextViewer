@@ -173,7 +173,72 @@ private slots:
     void openFile_updatesRecentMenuAndDeduplicates();
     void recentMenuAction_reopensFileAndPromotesEntry();
     void closeEvent_persistsWindowGeometry();
+    void shortcut_stopsAutoScrollBeforeTriggeringAction();
+    void fileMenuShortcut_stopsAutoScrollWhenMenuOpens();
 };
+
+void MainWindowTest::shortcut_stopsAutoScrollBeforeTriggeringAction()
+{
+    QString const path = createTestFile("shortcut", "hello\nworld");
+    QVERIFY(!path.isEmpty());
+
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", uniqueName("shortcut"));
+    window.init();
+    QVERIFY(window.openFileForTesting(path));
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    auto * zoomAction = window.findChild<QAction *>("actionZoomIn");
+    QVERIFY(viewer != nullptr);
+    QVERIFY(zoomAction != nullptr);
+
+    QTest::mouseClick(viewer->viewport(), Qt::MiddleButton, Qt::NoModifier,
+                      viewer->viewport()->rect().center());
+    QVERIFY(viewer->isAutoScrollState());
+
+    bool scrollingWhenTriggered = true;
+    connect(zoomAction, &QAction::triggered, viewer, [&] {
+        scrollingWhenTriggered = viewer->isAutoScrollState();
+    });
+    QSignalSpy triggered(zoomAction, &QAction::triggered);
+    QTest::keyClick(viewer, Qt::Key_Equal, Qt::ControlModifier);
+
+    QCOMPARE(triggered.count(), 1);
+    QVERIFY(!scrollingWhenTriggered);
+    QVERIFY(!viewer->isAutoScrollState());
+}
+
+void MainWindowTest::fileMenuShortcut_stopsAutoScrollWhenMenuOpens()
+{
+    QString const path = createTestFile("file_menu", "hello\nworld");
+    QVERIFY(!path.isEmpty());
+
+    QString const application = uniqueName("file_menu");
+    testConfig(application).setLanguage(Config::Language::English);
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+    QVERIFY(window.openFileForTesting(path));
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    auto * fileMenu = window.findChild<QMenu *>("menu_File");
+    QVERIFY(viewer != nullptr);
+    QVERIFY(fileMenu != nullptr);
+
+    QTest::mouseClick(viewer->viewport(), Qt::MiddleButton, Qt::NoModifier,
+                      viewer->viewport()->rect().center());
+    QVERIFY(viewer->isAutoScrollState());
+
+    QTest::keyClick(viewer, Qt::Key_F, Qt::AltModifier);
+
+    QTRY_VERIFY(fileMenu->isVisible());
+    QVERIFY(!viewer->isAutoScrollState());
+    fileMenu->close();
+}
 
 void MainWindowTest::initTestCase()
 {

@@ -21,6 +21,7 @@ public:
     }
 
     bool isAutoScrollState() const { return timer_; }
+    void stopAutoScroll();
 
 signals:
     void autoScrollStateChangeSignal(bool onOff, Direction direction);
@@ -49,7 +50,6 @@ private:
     Connectable<QTimer> timer_;
 
     void startAutoScroll();
-    void stopAutoScroll();
 
     void changeCursor(const QPixmap &);
 
