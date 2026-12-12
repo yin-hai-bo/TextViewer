@@ -31,6 +31,8 @@ public:
         SimplifiedChinese,
     };
 
+    enum class Theme { System = 0, Light = 1, Dark = 2 };
+
 public:
     Config(const QString & organization = "YHB", const QString & application = "TextViewer");
     Config(QSettings::Format format,
@@ -72,6 +74,9 @@ public:
 
     Language language();
     void setLanguage(Language);
+
+    Theme theme();
+    void setTheme(Theme theme);
 
 private:
     QSettings settings_;

@@ -40,6 +40,22 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Theme</source>
+        <translation>主题</translation>
+    </message>
+    <message>
+        <source>Follow System</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
         <location filename="mainwindow.ui" line="14"/>
         <source>Text Viewer</source>
         <translation>文本查看器</translation>

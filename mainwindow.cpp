@@ -14,6 +14,7 @@
 #include <QMimeData>
 #include <QScreen>
 #include <QScrollBar>
+#include <QStyleHints>
 #include <QtGlobal>
 
 constexpr qint64 MAX_FILE_LENGTH = 1024L * 1024 * 80;
@@ -190,6 +191,7 @@ void MainWindow::init()
     initRecentFilesMenu();
     initLanguageMenu();
     setLanguage(config_.language());
+    initThemeMenu();
     on_actionClose_triggered();
 }
 
@@ -424,6 +426,57 @@ void MainWindow::initLanguageMenu()
         break;
     }
     action->setChecked(true);
+}
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+static void applyTheme(Config::Theme theme)
+{
+    auto * hints = QApplication::styleHints();
+    switch (theme) {
+    case Config::Theme::Light:
+        hints->setColorScheme(Qt::ColorScheme::Light);
+        break;
+    case Config::Theme::Dark:
+        hints->setColorScheme(Qt::ColorScheme::Dark);
+        break;
+    default:
+        hints->unsetColorScheme();
+        break;
+    }
+}
+
+void MainWindow::onActionThemeTriggered(QAction * action)
+{
+    const auto theme = static_cast<Config::Theme>(action->data().toInt());
+    config_.setTheme(theme);
+    applyTheme(theme);
+}
+#endif
+
+void MainWindow::initThemeMenu()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    const Config::Theme selectedTheme = config_.theme();
+    const struct {
+        QAction * action;
+        Config::Theme theme;
+    } options[] = {
+        {ui->actionThemeSystem, Config::Theme::System},
+        {ui->actionThemeLight, Config::Theme::Light},
+        {ui->actionThemeDark, Config::Theme::Dark},
+    };
+
+    auto * group = new QActionGroup(this);
+    for (const auto & option : options) {
+        group->addAction(option.action);
+        option.action->setData(static_cast<int>(option.theme));
+        option.action->setChecked(option.theme == selectedTheme);
+    }
+    connect(group, &QActionGroup::triggered, this, &MainWindow::onActionThemeTriggered);
+    applyTheme(selectedTheme);
+#else
+    ui->menu_Theme->menuAction()->setVisible(false);
+#endif
 }
 
 void MainWindow::addFileToRecents(const QString & filename)

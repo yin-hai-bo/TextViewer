@@ -11,8 +11,10 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPalette>
 #include <QScrollBar>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <QUuid>
@@ -169,6 +171,7 @@ private slots:
     void initTestCase();
     void init_startsWithClosedDocumentState();
     void init_selectsSystemLanguageByDefault();
+    void themeMenu_remembersSelection();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -334,6 +337,65 @@ void MainWindowTest::init_startsWithClosedDocumentState()
         }
     }
     QVERIFY(foundEmptyState);
+}
+
+void MainWindowTest::themeMenu_remembersSelection()
+{
+    const QString application = uniqueName("theme");
+    MainWindow window(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+    window.init();
+
+    auto * menu = window.findChild<QMenu *>("menu_Theme");
+    QVERIFY(menu != nullptr);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QVERIFY(menu->menuAction()->isVisible());
+    auto * system = window.findChild<QAction *>("actionThemeSystem");
+    auto * light = window.findChild<QAction *>("actionThemeLight");
+    auto * dark = window.findChild<QAction *>("actionThemeDark");
+    QVERIFY(system && light && dark);
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    QVERIFY(viewer != nullptr);
+    QVERIFY(system->isChecked());
+    const auto systemScheme = QApplication::styleHints()->colorScheme();
+    const bool nativeWindows = QApplication::platformName() == "windows";
+
+    dark->trigger();
+    QVERIFY(dark->isChecked());
+    QVERIFY(!system->isChecked());
+    QCOMPARE(testConfig(application).theme(), Config::Theme::Dark);
+    if (nativeWindows) {
+        QTRY_COMPARE(QApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
+        QTRY_VERIFY(viewer->palette().color(QPalette::Base).lightness()
+                    < viewer->palette().color(QPalette::Text).lightness());
+    }
+
+    {
+        MainWindow reopened(QSettings::IniFormat, QSettings::UserScope, "YHB", application);
+        reopened.init();
+        auto * restored = reopened.findChild<QAction *>("actionThemeDark");
+        QVERIFY(restored && restored->isChecked());
+    }
+
+    light->trigger();
+    QVERIFY(light->isChecked());
+    QVERIFY(!dark->isChecked());
+    QCOMPARE(testConfig(application).theme(), Config::Theme::Light);
+    if (nativeWindows) {
+        QTRY_COMPARE(QApplication::styleHints()->colorScheme(), Qt::ColorScheme::Light);
+        QTRY_VERIFY(viewer->palette().color(QPalette::Base).lightness()
+                    > viewer->palette().color(QPalette::Text).lightness());
+    }
+
+    system->trigger();
+    QVERIFY(system->isChecked());
+    QVERIFY(!light->isChecked());
+    QCOMPARE(testConfig(application).theme(), Config::Theme::System);
+    if (nativeWindows) {
+        QTRY_COMPARE(QApplication::styleHints()->colorScheme(), systemScheme);
+    }
+#else
+    QVERIFY(!menu->menuAction()->isVisible());
+#endif
 }
 
 void MainWindowTest::init_selectsSystemLanguageByDefault()

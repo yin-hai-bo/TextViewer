@@ -17,6 +17,7 @@ static const char KEY_LINE_HEIGHT[] = "lineHeight";
 const char Config::KEY_RECENT_FILES[] = "recentFiles";
 
 static const char KEY_LANGUAGE[] = "language";
+static const char KEY_THEME[] = "theme";
 
 static const QVariant EMPTY_STR(QString(""));
 
@@ -155,4 +156,21 @@ void Config::setLanguage(Language language)
 {
     auto const s = LanguageName::toString(language);
     settings_.setValue(KEY_LANGUAGE, s);
+}
+
+Config::Theme Config::theme()
+{
+    const auto theme = static_cast<Theme>(settings_.value(KEY_THEME).toInt());
+    switch (theme) {
+    case Theme::Light:
+    case Theme::Dark:
+        return theme;
+    default:
+        return Theme::System;
+    }
+}
+
+void Config::setTheme(Theme theme)
+{
+    settings_.setValue(KEY_THEME, static_cast<int>(theme));
 }

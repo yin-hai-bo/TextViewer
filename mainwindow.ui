@@ -67,6 +67,14 @@
      <addaction name="separator"/>
      <addaction name="actionLanguageSystem"/>
     </widget>
+    <widget class="QMenu" name="menu_Theme">
+     <property name="title">
+      <string>Theme</string>
+     </property>
+     <addaction name="actionThemeSystem"/>
+     <addaction name="actionThemeLight"/>
+     <addaction name="actionThemeDark"/>
+    </widget>
     <addaction name="actionZoomIn"/>
     <addaction name="actionZoomOut"/>
     <addaction name="actionRestoreDefaultZoom"/>
@@ -75,6 +83,7 @@
     <addaction name="actionLineHeight"/>
     <addaction name="separator"/>
     <addaction name="menu_Language"/>
+    <addaction name="menu_Theme"/>
    </widget>
    <widget class="QMenu" name="menu_Help">
     <property name="title">
@@ -231,6 +240,30 @@
    </property>
    <property name="toolTip">
     <string>Use system localization settings</string>
+   </property>
+  </action>
+  <action name="actionThemeSystem">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Follow System</string>
+   </property>
+  </action>
+  <action name="actionThemeLight">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Light</string>
+   </property>
+  </action>
+  <action name="actionThemeDark">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Dark</string>
    </property>
   </action>
  </widget>

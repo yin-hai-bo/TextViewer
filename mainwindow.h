@@ -93,6 +93,10 @@ private:
     void initRecentFilesMenu();
     void initLanguageMenu();
     void setLanguage(Config::Language language);
+    void initThemeMenu();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    void onActionThemeTriggered(QAction * action);
+#endif
 
     void changeLanguage(const QStringList & localeList);
     void resetLanguage();
