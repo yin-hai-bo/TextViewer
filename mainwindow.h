@@ -73,7 +73,7 @@ private:
     QScopedPointer<Ui::MainWindow> ui;
     QScopedPointer<QTranslator> translator_;
 
-    QLabel * statusBarLabels_[3] = {};
+    QLabel * statusBarLabels_[4] = {};
     QLabel * encodingStatusLabel_ = nullptr;
 
     QString fileName_;
@@ -115,6 +115,7 @@ private:
     static QString validateFile(const QFile & file);
 
     void refreshStatusBar();
+    void refreshStatusBarReadingProgress();
     void refreshStatusBarAutoScrollState();
 
     bool isFileOpened() const { return !fileName_.isEmpty(); }

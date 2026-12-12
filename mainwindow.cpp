@@ -32,6 +32,7 @@ static QString s_windowTitle;
 
 enum StatusBarLabel {
     DOCUMENT_LENGTH,
+    READING_PROGRESS,
     AUTO_SCROLLING,
     CLICK_TO_AUTO_SCROLLING,
 };
@@ -413,6 +414,7 @@ void MainWindow::refreshStatusBarAutoScrollState()
 
 void MainWindow::refreshStatusBar()
 {
+    refreshStatusBarReadingProgress();
     encodingStatusLabel_->setText(
         effectiveEncoding_.isEmpty() ? QStringLiteral("\u2014") : effectiveEncoding_);
     if (isFileOpened()) {
@@ -424,6 +426,21 @@ void MainWindow::refreshStatusBar()
         statusBarLabels_[DOCUMENT_LENGTH]->setText(tr("(No document)"));
         statusBarLabels_[CLICK_TO_AUTO_SCROLLING]->setText("");
     }
+}
+
+void MainWindow::refreshStatusBarReadingProgress()
+{
+    auto * label = statusBarLabels_[READING_PROGRESS];
+    if (!isFileOpened()) {
+        label->clear();
+        return;
+    }
+
+    const auto * bar = ui->textBrowser->verticalScrollBar();
+    const int range = bar->maximum() - bar->minimum();
+    const qint64 offset = bar->value() - bar->minimum();
+    const int percent = range > 0 ? offset * 100 / range : 100;
+    label->setText(QString::number(percent) + QLatin1Char('%'));
 }
 
 void MainWindow::on_actionClose_triggered()
@@ -473,6 +490,11 @@ void MainWindow::initStatusBar()
         label->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         sb->addWidget(label);
     }
+    statusBarLabels_[READING_PROGRESS]->setObjectName("readingProgressStatusLabel");
+    auto * bar = ui->textBrowser->verticalScrollBar();
+    connect(bar, &QScrollBar::valueChanged, this, &MainWindow::refreshStatusBarReadingProgress);
+    connect(bar, &QScrollBar::rangeChanged, this, &MainWindow::refreshStatusBarReadingProgress);
+
     encodingStatusLabel_ = new QLabel(sb);
     encodingStatusLabel_->setObjectName("encodingStatusLabel");
     encodingStatusLabel_->setContentsMargins(6, 0, 6, 0);

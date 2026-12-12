@@ -294,7 +294,13 @@ void MainWindowTest::documentJumpShortcuts_reachBothEnds()
     auto * viewer = window.findChild<Viewer *>("textBrowser");
     QVERIFY(viewer != nullptr);
     auto * bar = viewer->verticalScrollBar();
-    QVERIFY(bar->maximum() > bar->minimum());
+    auto * progress = window.findChild<QLabel *>("readingProgressStatusLabel");
+    QVERIFY(progress != nullptr);
+    const int range = bar->maximum() - bar->minimum();
+    QVERIFY(range >= 100);
+    QCOMPARE(progress->text(), QString("0%"));
+    bar->setValue(bar->minimum() + (range + 1) / 2);
+    QCOMPARE(progress->text(), QString("50%"));
 
     QTest::mouseClick(viewer->viewport(), Qt::MiddleButton, Qt::NoModifier,
                       viewer->viewport()->rect().center());
@@ -302,10 +308,17 @@ void MainWindowTest::documentJumpShortcuts_reachBothEnds()
 
     QTest::keyClick(viewer, Qt::Key_End, Qt::ControlModifier);
     QCOMPARE(bar->value(), bar->maximum());
+    QCOMPARE(progress->text(), QString("100%"));
     QVERIFY(!viewer->isAutoScrollState());
 
     QTest::keyClick(viewer, Qt::Key_Home, Qt::ControlModifier);
     QCOMPARE(bar->value(), bar->minimum());
+    QCOMPARE(progress->text(), QString("0%"));
+
+    auto * closeAction = window.findChild<QAction *>("actionClose");
+    QVERIFY(closeAction != nullptr);
+    closeAction->trigger();
+    QVERIFY(progress->text().isEmpty());
 }
 
 void MainWindowTest::initTestCase()
