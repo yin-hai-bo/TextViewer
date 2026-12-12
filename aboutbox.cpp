@@ -1,4 +1,5 @@
 #include "aboutbox.h"
+
 #include "ui_aboutbox.h"
 
 AboutBox::AboutBox(QWidget *parent) :

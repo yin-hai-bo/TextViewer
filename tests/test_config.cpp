@@ -1,8 +1,8 @@
-#include <QtTest>
-#include <QTemporaryDir>
-#include <QUuid>
-
 #include "config.h"
+
+#include <QTemporaryDir>
+#include <QtTest>
+#include <QUuid>
 
 namespace
 {

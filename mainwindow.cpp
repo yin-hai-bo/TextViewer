@@ -1,17 +1,19 @@
 #include "mainwindow.h"
-#include "./ui_mainwindow.h"
+
+#include "aboutbox.h"
+#include "lineheightdialog.h"
+#include "ui_mainwindow.h"
+#include "utils.h"
+
 #include <QActionGroup>
-#include <QFileDialog>
+#include <QDragEnterEvent>
 #include <QFile>
+#include <QFileDialog>
 #include <QFontDialog>
 #include <QMessageBox>
-#include <QDragEnterEvent>
 #include <QMimeData>
 #include <QScreen>
 #include <QScrollBar>
-#include "aboutbox.h"
-#include "lineheightdialog.h"
-#include "utils.h"
 
 constexpr qint64 MAX_FILE_LENGTH = 1024L * 1024 * 80;
 constexpr int MAX_RECENT_FILES = 5;

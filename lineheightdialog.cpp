@@ -1,4 +1,5 @@
 #include "lineheightdialog.h"
+
 #include "ui_lineheightdialog.h"
 
 static int validateValue(int value, const QSpinBox & spinBox)

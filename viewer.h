@@ -1,9 +1,10 @@
 #ifndef VIEWER_H
 #define VIEWER_H
 
+#include "utils.h"
+
 #include <QTextBrowser>
 #include <QTimer>
-#include "utils.h"
 
 class Viewer : public QTextBrowser
 {

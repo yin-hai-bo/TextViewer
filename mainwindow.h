@@ -1,13 +1,15 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
-#include <QMainWindow>
-#include <QLabel>
-#include <QTranslator>
-#include <memory>
 #include "config.h"
 #include "recentlist.h"
 #include "viewer.h"
+
+#include <QLabel>
+#include <QMainWindow>
+#include <QTranslator>
+
+#include <memory>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {

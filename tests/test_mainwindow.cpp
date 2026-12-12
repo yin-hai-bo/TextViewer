@@ -1,21 +1,21 @@
-#include <QtTest>
+#include "config.h"
+#include "mainwindow.h"
+#include "viewer.h"
+
 #include <QAction>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
-#include <QMessageBox>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QScrollBar>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QtTest>
 #include <QUuid>
-
-#include "config.h"
-#include "mainwindow.h"
-#include "viewer.h"
 
 namespace
 {

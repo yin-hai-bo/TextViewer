@@ -1,12 +1,12 @@
 #ifndef RECENTLIST_H
 #define RECENTLIST_H
 
-#include <deque>
-#include <memory>
-
 #include <QAction>
 #include <QMenu>
 #include <QSignalMapper>
+
+#include <deque>
+#include <memory>
 
 class RecentList : public QObject
 {

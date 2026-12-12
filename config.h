@@ -1,10 +1,10 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#include <QSettings>
+#include <QChar>
 #include <QFont>
 #include <QList>
-#include <QChar>
+#include <QSettings>
 #include <QStringView>
 
 class SettingsGroupGuard

@@ -1,9 +1,11 @@
 #ifndef LINEHEIGHTDIALOG_H
 #define LINEHEIGHTDIALOG_H
 
-#include <QDialog>
-#include <memory>
 #include "config.h"
+
+#include <QDialog>
+
+#include <memory>
 
 namespace Ui {
 class LineHeightDialog;

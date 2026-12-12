@@ -1,7 +1,7 @@
-#include <QtTest>
-#include <QSignalSpy>
-
 #include "viewer.h"
+
+#include <QSignalSpy>
+#include <QtTest>
 
 Q_DECLARE_METATYPE(Viewer::Direction)
 

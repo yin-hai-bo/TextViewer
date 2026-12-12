@@ -1,4 +1,5 @@
 #include "viewer.h"
+
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QScrollBar>

@@ -1,4 +1,5 @@
 #include "config.h"
+
 #include <QSettings>
 
 static const char KEY_FONT[] = "font";

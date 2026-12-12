@@ -1,6 +1,6 @@
-#include <QtTest>
-
 #include "recentlist.h"
+
+#include <QtTest>
 
 class FakeRecentFileReceiver : public RecentList::IRecentFileSignalReceiver
 {
