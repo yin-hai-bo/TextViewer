@@ -2,8 +2,7 @@
 #define ABOUTBOX_H
 
 #include <QDialog>
-
-#include <memory>
+#include <QScopedPointer>
 
 namespace Ui {
 class AboutBox;
@@ -17,8 +16,10 @@ public:
     explicit AboutBox(QWidget *parent = nullptr);
     ~AboutBox();
 
+    Q_DISABLE_COPY_MOVE(AboutBox)
+
 private:
-    std::unique_ptr<Ui::AboutBox> ui;
+    QScopedPointer<Ui::AboutBox> ui;
 };
 
 #endif // ABOUTBOX_H
