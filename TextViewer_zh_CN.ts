@@ -14,11 +14,6 @@
         <translation>一个简单、开源的文本查看程序</translation>
     </message>
     <message>
-        <location filename="aboutbox.ui" line="111"/>
-        <source>v1.0.0.1</source>
-        <translation></translation>
-    </message>
-    <message>
         <location filename="aboutbox.ui" line="76"/>
         <source>&lt;a href=&quot;https://github.com/yin-hai-bo/TextViewer&quot;&gt;https://github.com/yin-hai-bo/TextViewer&lt;/a&gt;</source>
         <translation></translation>
