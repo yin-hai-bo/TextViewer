@@ -211,6 +211,10 @@
         <translation>字体(&amp;F)...</translation>
     </message>
     <message>
+        <source>Reload</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
         <location filename="mainwindow.ui" line="178"/>
         <source>Restore default zoom</source>
         <translation>恢复到默认缩放大小</translation>

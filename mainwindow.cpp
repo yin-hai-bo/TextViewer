@@ -6,6 +6,7 @@
 #include "utils.h"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -15,6 +16,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -332,13 +334,22 @@ static bool readWithEncoding(QFile & file, const QByteArray & encoding, QString 
 }
 
 bool MainWindow::openFile(const QString & filename, FileValidator validator,
-                          const QByteArray & encoding)
+                          const QByteArray & encoding, bool showWaitCursor)
 {
     const QFileInfo info(filename);
     const QString canonicalPath = info.canonicalFilePath();
     const QString path = canonicalPath.isEmpty() ? info.absoluteFilePath() : canonicalPath;
     QString errorMsg;
     do {
+        if (showWaitCursor) {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+        }
+        const auto restoreCursor = qScopeGuard([showWaitCursor] {
+            if (showWaitCursor) {
+                QApplication::restoreOverrideCursor();
+            }
+        });
+
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             errorMsg = tr("Open file failed.");
@@ -385,6 +396,7 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
         this->setWindowTitle(
             QString("%1 - [%2]").arg(s_windowTitle).arg(QFileInfo(filename).fileName()));
         ui->actionClose->setEnabled(true);
+        ui->actionReload->setEnabled(true);
         ui->menu_Search->setEnabled(true);
         ui->menu_Encoding->setEnabled(true);
 
@@ -471,6 +483,7 @@ void MainWindow::on_actionClose_triggered()
 
     this->setWindowTitle(s_windowTitle);
     ui->actionClose->setEnabled(false);
+    ui->actionReload->setEnabled(false);
     ui->menu_Search->setEnabled(false);
     ui->menu_Encoding->setEnabled(false);
 
@@ -746,6 +759,14 @@ void MainWindow::on_actionClearRecentFiles_triggered()
 {
     recentList_->clear();
     saveRecentFiles();
+}
+
+void MainWindow::on_actionReload_triggered()
+{
+    if (isFileOpened()) {
+        const QString filename = fileName_;
+        openFile(filename, &MainWindow::validateFile, fileEncoding_, true);
+    }
 }
 
 void MainWindow::on_actionFont_triggered()

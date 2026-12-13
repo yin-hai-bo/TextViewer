@@ -195,6 +195,7 @@ private slots:
     void encodingMenu_reloadsText();
     void encodingMenu_preservesDocumentOnInvalidInput();
     void openDialog_startsInDocuments();
+    void reloadShortcut_readsCurrentFileWithSelectedEncoding();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -693,6 +694,69 @@ void MainWindowTest::openDialog_startsInDocuments()
     action->trigger();
     QCoreApplication::setAttribute(attribute, wasSet);
     QCOMPARE(directory, QDir(documents).absolutePath());
+}
+
+void MainWindowTest::reloadShortcut_readsCurrentFileWithSelectedEncoding()
+{
+    MainWindow window(testConfig(uniqueName("reload")));
+    window.init();
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    auto * menu = window.findChild<QMenu *>("menu_View");
+    auto * reload = window.findChild<QAction *>("actionReload");
+    auto * font = window.findChild<QAction *>("actionFont");
+    auto * encoding = window.findChild<QAction *>("actionEncodingUtf16Le");
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(viewer && menu && reload && font && encoding && close);
+
+    const auto actions = menu->actions();
+    const int index = actions.indexOf(reload);
+    QVERIFY(index > 0 && index + 2 < actions.size());
+    QVERIFY(actions.at(index - 1)->isSeparator());
+    QVERIFY(actions.at(index + 1)->isSeparator());
+    QCOMPARE(actions.at(index + 2), font);
+    QVERIFY(!reload->isEnabled());
+
+    const QString path = createTestFile("reload", "AB");
+    QVERIFY(!path.isEmpty());
+    QVERIFY(window.openFileForTesting(path));
+    QVERIFY(reload->isEnabled());
+    encoding->trigger();
+    QVERIFY(encoding->isChecked());
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const auto bytes = QByteArray::fromHex("2d4e8765");
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    bool sawWaitCursor = false;
+    connect(viewer->document(), &QTextDocument::contentsChanged, &window, [&] {
+        const auto * cursor = QApplication::overrideCursor();
+        sawWaitCursor |= cursor && cursor->shape() == Qt::WaitCursor;
+    });
+    QTest::keyClick(viewer, Qt::Key_F5);
+    QVERIFY(sawWaitCursor);
+    QVERIFY(!QApplication::overrideCursor());
+    QCOMPARE(viewer->toPlainText(), QStringLiteral("\u4e2d\u6587"));
+    QVERIFY(encoding->isChecked());
+
+    QVERIFY(file.resize(0));
+    bool warningWithNormalCursor = false;
+    QTimer::singleShot(0, &window, [&] {
+        if (auto * warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            warningWithNormalCursor = !QApplication::overrideCursor();
+            warning->accept();
+        }
+    });
+    reload->trigger();
+    QVERIFY(warningWithNormalCursor);
+    QCOMPARE(viewer->toPlainText(), QStringLiteral("\u4e2d\u6587"));
+
+    close->trigger();
+    QVERIFY(!reload->isEnabled());
 }
 
 void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()

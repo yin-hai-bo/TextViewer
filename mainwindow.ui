@@ -82,6 +82,8 @@
     <addaction name="actionZoomOut"/>
     <addaction name="actionRestoreDefaultZoom"/>
     <addaction name="separator"/>
+    <addaction name="actionReload"/>
+    <addaction name="separator"/>
     <addaction name="actionFont"/>
     <addaction name="actionLineHeight"/>
     <addaction name="separator"/>
@@ -268,6 +270,14 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+-</string>
+   </property>
+  </action>
+  <action name="actionReload">
+   <property name="text">
+    <string>Reload</string>
+   </property>
+   <property name="shortcut">
+    <string notr="true">F5</string>
    </property>
   </action>
   <action name="actionFont">

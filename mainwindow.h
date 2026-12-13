@@ -55,6 +55,7 @@ private slots:
     void on_actionFindNext_triggered();
     void on_actionFindPrevious_triggered();
 
+    void on_actionReload_triggered();
     void on_actionFont_triggered();
 
     void on_actionZoomIn_triggered();
@@ -117,7 +118,7 @@ private:
     void saveRecentFiles();
     bool openFile(const QString & filename);
     bool openFile(const QString & filename, FileValidator validator,
-                  const QByteArray & encoding = QByteArray());
+                  const QByteArray & encoding = QByteArray(), bool showWaitCursor = false);
     static QString validateFile(const QFile & file);
 
     void refreshStatusBar();
