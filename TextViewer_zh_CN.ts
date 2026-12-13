@@ -215,6 +215,18 @@
         <translation>刷新</translation>
     </message>
     <message>
+        <source>The file has changed. Reload it?</source>
+        <translation>文件已发生变动，是否重新加载？</translation>
+    </message>
+    <message>
+        <source>Reload File</source>
+        <translation>重新加载</translation>
+    </message>
+    <message>
+        <source>Ignore this change</source>
+        <translation>忽略本次变动</translation>
+    </message>
+    <message>
         <location filename="mainwindow.ui" line="178"/>
         <source>Restore default zoom</source>
         <translation>恢复到默认缩放大小</translation>

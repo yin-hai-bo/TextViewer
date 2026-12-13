@@ -6,9 +6,12 @@
 #include "viewer.h"
 
 #include <QByteArray>
+#include <QDateTime>
+#include <QFileSystemWatcher>
 #include <QLabel>
 #include <QMainWindow>
 #include <QScopedPointer>
+#include <QTimer>
 #include <QTranslator>
 
 QT_BEGIN_NAMESPACE
@@ -86,6 +89,11 @@ private:
     QString searchText_;
     int fileSize_ = 0;
     bool openDialogShown_ = false;
+    QFileSystemWatcher fileWatcher_;
+    QTimer fileWatchTimer_;
+    QDateTime observedFileModified_;
+    qint64 observedFileSize_ = -1;
+    bool fileChangePending_ = false;
 
     bool autoScrolling_ = false;
     Viewer::Direction autoScrollDirection_ = Viewer::Direction::None;
@@ -120,6 +128,11 @@ private:
     bool openFile(const QString & filename, FileValidator validator,
                   const QByteArray & encoding = QByteArray(), bool showWaitCursor = false);
     static QString validateFile(const QFile & file);
+    void stopFileWatch();
+    void resetFileWatch(qint64 size = -1, const QDateTime & modified = {});
+    void checkWatchedFile();
+    void dismissFileChange();
+    void updateFileChangeBarStyle();
 
     void refreshStatusBar();
     void refreshStatusBarReadingProgress();

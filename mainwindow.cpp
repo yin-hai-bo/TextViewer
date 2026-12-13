@@ -15,12 +15,14 @@
 #include <QLayout>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPushButton>
 #include <QScreen>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTextStream>
+#include <QToolButton>
 #include <QtGlobal>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -92,10 +94,36 @@ static QRect centeredWindowRect(const QSize & size)
 
 MainWindow::MainWindow(const Config & config, QWidget *parent)
     : QMainWindow(parent)
-    , ui(new Ui::MainWindow)
+    , ui(new Ui::MainWindow{})
     , config_(config)
 {
     ui->setupUi(this);
+    ui->fileChangeBar->hide();
+    updateFileChangeBarStyle();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged,
+            this, &MainWindow::updateFileChangeBarStyle);
+#endif
+    connect(ui->reloadChangedFileButton, &QPushButton::clicked,
+            this, &MainWindow::on_actionReload_triggered);
+    connect(ui->dismissFileChangeButton, &QToolButton::clicked,
+            this, &MainWindow::dismissFileChange);
+    constexpr int FILE_WATCH_DELAY_MS = 100;
+    fileWatchTimer_.setSingleShot(true);
+    fileWatchTimer_.setInterval(FILE_WATCH_DELAY_MS);
+    connect(&fileWatchTimer_, &QTimer::timeout, this, &MainWindow::checkWatchedFile);
+    connect(&fileWatcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString & path) {
+        if (path == fileName_) {
+            fileChangePending_ = true;
+            fileWatchTimer_.start();
+        }
+    });
+    connect(&fileWatcher_, &QFileSystemWatcher::directoryChanged, this, [this](const QString & path) {
+        if (isFileOpened() && path == QFileInfo(fileName_).absolutePath()
+            && !fileWatchTimer_.isActive()) {
+            fileWatchTimer_.start();
+        }
+    });
     setAcceptDrops(true);
     ui->textBrowser->setAcceptDrops(false);
     addDocumentJumpShortcut(
@@ -361,6 +389,9 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
             break;
         }
 
+        const QFileInfo snapshot(path);
+        const qint64 loadedSize = file.size();
+        const auto loadedModified = snapshot.lastModified();
         QString text;
         QString effectiveEncoding = QString::fromLatin1(encoding);
         if (encoding.isEmpty()) {
@@ -414,11 +445,99 @@ bool MainWindow::openFile(const QString & filename, FileValidator validator,
             viewer->restoreReadingAnchor(savedAnchor);
         }
 
+        resetFileWatch(loadedSize, loadedModified);
         return true;
     } while (false);
 
     QMessageBox::warning(this, QString(), errorMsg);
     return false;
+}
+
+void MainWindow::stopFileWatch()
+{
+    fileWatchTimer_.stop();
+    const auto paths = fileWatcher_.files() + fileWatcher_.directories();
+    if (!paths.isEmpty()) {
+        fileWatcher_.removePaths(paths);
+    }
+    fileChangePending_ = false;
+}
+
+void MainWindow::resetFileWatch(qint64 size, const QDateTime & modified)
+{
+    stopFileWatch();
+    ui->fileChangeBar->hide();
+    observedFileSize_ = size;
+    observedFileModified_ = modified;
+    if (isFileOpened()) {
+        fileWatcher_.addPath(QFileInfo(fileName_).absolutePath());
+        if (QFileInfo(fileName_).isFile()) {
+            fileWatcher_.addPath(fileName_);
+        }
+        checkWatchedFile();
+    }
+}
+
+void MainWindow::checkWatchedFile()
+{
+    if (!isFileOpened() || !ui->fileChangeBar->isHidden()) {
+        return;
+    }
+
+    const QFileInfo info(fileName_);
+    const qint64 size = info.isFile() ? info.size() : -1;
+    bool changed = fileChangePending_ || size != observedFileSize_
+        || info.lastModified() != observedFileModified_;
+    if (info.isFile() && !fileWatcher_.files().contains(fileName_)) {
+        // Editors can replace the watched file with a new one at the same path.
+        if (fileWatcher_.addPath(fileName_)) {
+            changed = true;
+        }
+    }
+    if (changed) {
+        stopFileWatch();
+        ui->fileChangeBar->show();
+    }
+}
+
+void MainWindow::dismissFileChange()
+{
+    const QFileInfo info(fileName_);
+    resetFileWatch(info.isFile() ? info.size() : -1, info.lastModified());
+}
+
+void MainWindow::updateFileChangeBarStyle()
+{
+    if (!ui->fileChangeBar) {
+        return;
+    }
+    bool dark = palette().color(QPalette::Window).lightness()
+        < palette().color(QPalette::WindowText).lightness();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const auto scheme = QApplication::styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown) {
+        dark = scheme == Qt::ColorScheme::Dark;
+    }
+#endif
+    const auto style = QStringLiteral(R"(
+        QFrame#fileChangeBar { background-color: %1; border: 1px solid %2; }
+        QLabel#fileChangeLabel, QToolButton#dismissFileChangeButton { color: %3; }
+        QPushButton#reloadChangedFileButton {
+            color: %3;
+            background-color: %4;
+            border: 1px solid %2;
+            padding: 4px 12px;
+        }
+        QPushButton#reloadChangedFileButton:hover,
+        QToolButton#dismissFileChangeButton:hover { background-color: %1; }
+        QPushButton#reloadChangedFileButton:pressed,
+        QToolButton#dismissFileChangeButton:pressed { background-color: %2; }
+        QPushButton#reloadChangedFileButton:focus { border-color: %3; }
+    )").arg(dark ? "#243D40" : "#E6EFF8", dark ? "#516E71" : "#A9BED4",
+            dark ? "#E1F3F2" : "#203B55", dark ? "#315356" : "#F4F8FC");
+    if (ui->fileChangeBar->styleSheet() != style) {
+        ui->fileChangeBar->setStyleSheet(style);
+    }
 }
 
 static QString decideAutoScrollStateDescription(bool onOff, Viewer::Direction dir)
@@ -488,6 +607,7 @@ void MainWindow::on_actionClose_triggered()
     ui->menu_Encoding->setEnabled(false);
 
     fileName_.clear();
+    resetFileWatch();
     fileEncoding_.clear();
     effectiveEncoding_.clear();
     updateEncodingMenu();
@@ -765,7 +885,10 @@ void MainWindow::on_actionReload_triggered()
 {
     if (isFileOpened()) {
         const QString filename = fileName_;
-        openFile(filename, &MainWindow::validateFile, fileEncoding_, true);
+        if (!openFile(filename, &MainWindow::validateFile, fileEncoding_, true)
+            && !ui->fileChangeBar->isHidden()) {
+            dismissFileChange();
+        }
     }
 }
 
@@ -858,5 +981,7 @@ void MainWindow::changeEvent(QEvent * event)
         ui->retranslateUi(this);
         refreshStatusBar();
         refreshStatusBarAutoScrollState();
+    } else if (event->type() == QEvent::PaletteChange) {
+        updateFileChangeBarStyle();
     }
 }

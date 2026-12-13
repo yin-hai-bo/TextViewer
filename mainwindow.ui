@@ -28,6 +28,54 @@
      <number>0</number>
     </property>
     <item>
+     <widget class="QFrame" name="fileChangeBar">
+      <property name="frameShape">
+       <enum>QFrame::StyledPanel</enum>
+      </property>
+      <layout class="QHBoxLayout" name="fileChangeLayout">
+       <item>
+        <widget class="QLabel" name="fileChangeLabel">
+         <property name="text">
+          <string>The file has changed. Reload it?</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="reloadChangedFileButton">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="text">
+          <string>Reload File</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QToolButton" name="dismissFileChangeButton">
+         <property name="toolTip">
+          <string>Ignore this change</string>
+         </property>
+         <property name="accessibleName">
+          <string>Ignore this change</string>
+         </property>
+         <property name="text">
+          <string notr="true">×</string>
+         </property>
+         <property name="autoRaise">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
      <widget class="Viewer" name="textBrowser">
       <property name="lineWidth">
        <number>1</number>

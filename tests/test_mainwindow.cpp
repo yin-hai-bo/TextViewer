@@ -16,11 +16,14 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPalette>
+#include <QPushButton>
+#include <QSaveFile>
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QtTest>
 #include <QUuid>
 
@@ -196,6 +199,7 @@ private slots:
     void encodingMenu_preservesDocumentOnInvalidInput();
     void openDialog_startsInDocuments();
     void reloadShortcut_readsCurrentFileWithSelectedEncoding();
+    void fileWatcher_promptsWithoutReloading();
     void openFile_loadsNormalTextAndUpdatesWindowState();
     void openFile_rejectsEmptyFile();
     void openFile_rejectsMissingFile();
@@ -452,7 +456,8 @@ void MainWindowTest::themeMenu_remembersSelection()
     auto * dark = window.findChild<QAction *>("actionThemeDark");
     QVERIFY(system && light && dark);
     auto * viewer = window.findChild<Viewer *>("textBrowser");
-    QVERIFY(viewer != nullptr);
+    auto * fileChangeBar = window.findChild<QWidget *>("fileChangeBar");
+    QVERIFY(viewer && fileChangeBar);
     QVERIFY(system->isChecked());
     const auto systemScheme = QApplication::styleHints()->colorScheme();
     const bool nativeWindows = QApplication::platformName() == "windows";
@@ -465,6 +470,7 @@ void MainWindowTest::themeMenu_remembersSelection()
         QTRY_COMPARE(QApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
         QTRY_VERIFY(viewer->palette().color(QPalette::Base).lightness()
                     < viewer->palette().color(QPalette::Text).lightness());
+        QTRY_VERIFY(fileChangeBar->styleSheet().contains("#243D40"));
     }
 
     {
@@ -482,6 +488,7 @@ void MainWindowTest::themeMenu_remembersSelection()
         QTRY_COMPARE(QApplication::styleHints()->colorScheme(), Qt::ColorScheme::Light);
         QTRY_VERIFY(viewer->palette().color(QPalette::Base).lightness()
                     > viewer->palette().color(QPalette::Text).lightness());
+        QTRY_VERIFY(fileChangeBar->styleSheet().contains("#E6EFF8"));
     }
 
     system->trigger();
@@ -757,6 +764,82 @@ void MainWindowTest::reloadShortcut_readsCurrentFileWithSelectedEncoding()
 
     close->trigger();
     QVERIFY(!reload->isEnabled());
+}
+
+void MainWindowTest::fileWatcher_promptsWithoutReloading()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath("current.txt");
+    const QString other = directory.filePath("other.txt");
+    const auto writeFile = [](const QString & filename, const QByteArray & content) {
+        QFile file(filename);
+        return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            && file.write(content) == content.size() && file.flush();
+    };
+    QVERIFY(writeFile(path, "original"));
+
+    MainWindow window(testConfig(uniqueName("fileWatcher")));
+    window.init();
+    auto * viewer = window.findChild<Viewer *>("textBrowser");
+    auto * bar = window.findChild<QWidget *>("fileChangeBar");
+    auto * reload = window.findChild<QPushButton *>("reloadChangedFileButton");
+    auto * dismiss = window.findChild<QToolButton *>("dismissFileChangeButton");
+    auto * close = window.findChild<QAction *>("actionClose");
+    QVERIFY(viewer && bar && reload && dismiss && close);
+    QVERIFY(window.openFileForTesting(path));
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(bar->isHidden());
+
+    QVERIFY(writeFile(other, "another file"));
+    QTest::qWait(250);
+    QVERIFY(bar->isHidden());
+
+    QVERIFY(writeFile(path, "updated in place"));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(reload->width(), reload->sizeHint().width());
+    const int textWidth = reload->fontMetrics().horizontalAdvance(reload->text());
+    QVERIFY(qAbs(reload->width() - textWidth - 26) <= 2);
+    QVERIFY(window.statusBar()->currentMessage().isEmpty());
+    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(writeFile(path, "updated again while the bar is shown"));
+    dismiss->click();
+    QTest::qWait(250);
+    QVERIFY(bar->isHidden());
+    QCOMPARE(viewer->toPlainText(), QString("original"));
+
+    QSaveFile replacement(path);
+    QVERIFY(replacement.open(QIODevice::WriteOnly));
+    const QByteArray replacementText("replaced");
+    QCOMPARE(replacement.write(replacementText), replacementText.size());
+    QVERIFY(replacement.commit());
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(viewer->toPlainText(), QString("original"));
+    reload->click();
+    QVERIFY(bar->isHidden());
+    QCOMPARE(viewer->toPlainText(), QString("replaced"));
+
+    QVERIFY(writeFile(path, "updated after reloading"));
+    QTRY_VERIFY(bar->isVisible());
+    QTest::keyClick(viewer, Qt::Key_F5);
+    QVERIFY(bar->isHidden());
+    QCOMPARE(viewer->toPlainText(), QString("updated after reloading"));
+
+    QVERIFY(writeFile(path, "changed before switching"));
+    QTRY_VERIFY(bar->isVisible());
+    QVERIFY(window.openFileForTesting(other));
+    QVERIFY(bar->isHidden());
+    QVERIFY(QFile::remove(other));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(viewer->toPlainText(), QString("another file"));
+    dismiss->click();
+    QVERIFY(bar->isHidden());
+    QVERIFY(writeFile(other, "recreated"));
+    QTRY_VERIFY(bar->isVisible());
+    close->trigger();
+    QVERIFY(bar->isHidden());
 }
 
 void MainWindowTest::openFile_loadsNormalTextAndUpdatesWindowState()
